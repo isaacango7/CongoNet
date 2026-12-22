@@ -1,0 +1,26 @@
+# Environnement et caches
+.venv/
+__pycache__/
+*.py[cod]
+.DS_Store
+
+# Données locales : comptes, messages, vidéos, journaux, sauvegardes
+data/
+
+# Secrets : jamais dans le dépôt
+*.key
+*.pem
+*.jks
+*.keystore
+*.p12
+.env
+
+# Documents de travail
+*.pdf
+
+# Builds Android
+**/.gradle/
+**/.kotlin/
+**/build/
+**/local.properties
+*.iml

@@ -1,0 +1,259 @@
+# WanetLink
+
+Réseau local autonome : DNS, HTTPS, recherche, comptes, console développeur,
+MyTube, le navigateur **Wanet Search** et la messagerie **FreeChat**.
+Les services fonctionnent sans accès à Internet. Python 3.11+ ; quatre dépendances,
+versions fixées dans `requirements.txt`.
+
+## Installer sur une machine (une commande)
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/isaacango7/WanetLink/main/install.sh | bash
+```
+
+La commande télécharge le projet dans `~/WanetLink`, installe Python s'il manque,
+crée l'environnement `.venv`, installe les dépendances et prépare les certificats
+dans `~/WanetLinkPKI`. macOS et Linux. Autre dossier : préfixer `bash` par
+`WANET_DIR=/chemin`.
+
+**Certificats.** Les applications déjà compilées (FreeChat, Wanet Search) font
+confiance à l'autorité de certification du serveur d'origine. Pour qu'elles
+fonctionnent avec un nouveau serveur, copier le dossier `~/WanetLinkPKI` du
+serveur d'origine vers la nouvelle machine **avant** d'installer :
+
+```sh
+scp -r ~/WanetLinkPKI utilisateur@adresse-nouvelle-machine:~/
+```
+
+Sans cette copie, l'installation crée une nouvelle autorité : les sites
+fonctionnent dans un navigateur ordinaire une fois ce nouveau certificat
+installé, mais les applications doivent être recompilées avec lui.
+Les clés privées ne sont jamais dans le dépôt.
+
+## Démarrer
+
+```sh
+cd ~/WanetLink
+./wanet start      # registre, sites HTTPS et DNS
+./wanet status     # ce qui tourne
+./wanet info       # adresse du serveur et réglages des appareils
+./wanet logs       # journaux en direct
+./wanet stop       # tout arrêter
+./wanet trust      # macOS : naviguer sur wanet.com depuis le serveur lui-même
+./wanet update     # récupérer la dernière version
+```
+
+Sur macOS les ports 443 et 53 s'ouvrent sans mot de passe ; sous Linux `./wanet`
+demande `sudo`. Le serveur HTTPS abandonne alors les privilèges root pour retrouver
+l'utilisateur appelant. Les certificats sont recherchés dans le dossier
+`WanetLinkPKI` de cet utilisateur. Journaux : `data/logs`.
+
+Lancement manuel, un terminal par service, si besoin de déboguer :
+
+```sh
+.venv/bin/python wanet_registry.py
+sudo .venv/bin/python wanet_web.py
+sudo .venv/bin/python wanet_dns.py
+```
+
+Ouvrir :
+
+- https://compte.wanet.com — créer un compte ;
+- https://console.wanet.com — se connecter avec ce compte et créer un projet ;
+- https://wanet.com — recherche ;
+- https://registry.wanet.com — services publiés ;
+- https://time.wanet.com — heure locale du réseau.
+- https://mytube.wanet.com — vidéos et chaînes MyTube.
+- https://freechat.wanet.com — messagerie FreeChat dans le navigateur.
+
+Les appareils doivent utiliser l’IP LAN du Mac comme serveur DNS et faire confiance
+à l’autorité de certification WanetLink. Les certificats existants sont conservés.
+Le DNS suit automatiquement les changements d’adresse DHCP de l’interface `en0`
+(vérification toutes les 5 secondes; TTL des réponses locales de 5 secondes). Pour
+un autre adaptateur, démarrer DNS avec `WANET_INTERFACE=nom_interface`. Une adresse
+fixe peut être imposée avec `WANET_IP=adresse`.
+
+## Ce qui est utilisable
+
+**Comptes** : inscription, connexion, profil, changement de mot de passe, jusqu’à
+10 comptes par appareil et par interface, bascule de compte, déconnexion, liste des
+sessions et révocation individuelle/globale, journal de sécurité. Mot de passe
+Argon2id, limitation persistante des tentatives, cookies Secure/HttpOnly limités
+à chaque hôte, contrôle d’origine et jetons CSRF. Sessions de 7 jours avec expiration
+après 24 heures d’inactivité. Changer le mot de passe ferme toutes les sessions.
+
+**Console** : projets personnels ou d’organisation, rôles owner/admin/developer/viewer,
+gestion des membres existants, réservation exclusive des domaines, configuration
+d’endpoint, vérification de propriété, vérification du manifeste, publication,
+dépublication et journaux. Les droits sont contrôlés côté serveur à chaque opération.
+Les modifications concurrentes utilisent un numéro de version pour éviter d’écraser
+la configuration d’un autre membre.
+
+**Publication** : le domaine HTTPS est routé vers le serveur local du développeur.
+La publication actualise le registre et place l’indexation en file persistante.
+Le worker retente toutes les 30 secondes si le registre ou le robot échoue.
+Dépublier retire immédiatement le domaine de la gateway et des résultats de recherche.
+Les projets non publiés sont exclus du registre public.
+
+**MyTube** : connexion avec le compte Wanet, création de chaîne, envoi reprenable de
+vidéos MP4/MOV/WebM/MKV, conversion locale, puis publication depuis le studio.
+La chaîne affiche accueil, vidéos, Shorts, playlists et présentation ; le créateur
+peut choisir sa bannière, sa photo de profil et les miniatures des vidéos.
+Les vidéos traitées restent privées tant que leur créateur ne les publie pas.
+Lecture, recherche, abonnements, commentaires et listes personnelles sont disponibles
+sur le réseau local. Les fichiers sont conservés dans `data/mytube` par défaut.
+Le serveur Web démarre automatiquement le worker de conversion.
+
+**Identité Wanet** : chaque compte possède une adresse de la forme
+`identifiant@wanet.com`. Les comptes existants gardent leur identifiant et peuvent
+se connecter avec leur adresse complète. La création se fait par étapes.
+
+**WanetLink** : le site `wanetlink.com` présente le réseau en huit sections et quatre
+pages. Wanet Search contient des liens directs vers Compte, Console, MyTube Studio,
+Shorts et les pages WanetLink. Le registre reste accessible aux services mais n'est
+pas proposé dans les résultats publics.
+
+## Reconstruire l'index avec WanetBot
+
+Une publication depuis Wanet Console déclenche automatiquement l'indexation.
+Pour reconstruire l'index manuellement, laissez le registre et le serveur Web actifs,
+puis lancez dans un quatrième terminal :
+
+```sh
+.venv/bin/python wanetbot.py
+```
+
+## Essayer une publication complète
+
+1. Créer un compte sur `compte.wanet.com`.
+2. Ouvrir la console, suivre « Se connecter avec Wanet », puis autoriser la connexion.
+3. Créer un projet et réserver son domaine.
+4. Dans le projet, ouvrir « Essayer avec un site local de démonstration » et lancer
+   la commande affichée dans un autre terminal :
+
+   ```sh
+   .venv/bin/python scripts/demo_project.py --project IDENTIFIANT_DU_PROJET --port 9000
+   ```
+
+5. Enregistrer `http://127.0.0.1:9000` comme endpoint.
+6. Cliquer sur Vérifier puis Publier. Ouvrir l’adresse HTTPS du projet.
+7. Laisser le registre et le serveur de démonstration actifs pour l’indexation.
+
+Pour une vraie application, servir les fichiers de preuve et de manifeste indiqués
+par la console. Le serveur doit être contrôlé par le développeur : publier un endpoint
+qui ne présente pas la preuve correcte est refusé.
+
+## Configuration
+
+| Variable | Valeur par défaut | Usage |
+| --- | --- | --- |
+| `WANET_PKI` | `~/WanetLinkPKI` de l’utilisateur appelant | Certificats existants |
+| `WANET_WEB_PORT` | `443` | HTTPS public et port utilisé par le robot |
+| `WANET_REGISTRY_PORT` | `8443` | Registre ; fournir aussi au Web et au robot si modifié |
+| `WANET_INDEX_PATH` | `data/sites.json` | Index partagé Web/robot/worker ; chemin alternatif pour tests |
+| `WANET_DNS_PORT` | `53` | DNS UDP |
+| `WANET_IP` | DNS : IP `en0` ; robot : `127.0.0.1` | Adresse LAN annoncée / serveur à crawler |
+| `WANET_INTERFACE` | `en0` | Interface macOS suivie pour l’adresse DHCP du DNS |
+| `WANET_UPSTREAM_NETWORKS` | `127.0.0.1/32` | CIDR IPv4 autorisés pour les endpoints, séparés par des virgules |
+| `MYTUBE_MEDIA_DIR` | `data/mytube` | Stockage des vidéos et miniatures |
+| `MYTUBE_USER_QUOTA` | `10 Gio` | Quota par créateur, en octets |
+| `MYTUBE_MAX_UPLOAD` | `2 Gio` | Taille maximale d’un fichier, en octets |
+| `MYTUBE_FFMPEG` | binaire fourni par `imageio-ffmpeg` | Encodeur local alternatif |
+
+Par défaut, seuls les projets hébergés sur le Mac peuvent être publiés. Pour autoriser
+un serveur développeur du LAN, préciser son IP ou un réseau contrôlé :
+
+```sh
+sudo env WANET_UPSTREAM_NETWORKS=127.0.0.1/32,192.168.1.42/32 .venv/bin/python wanet_web.py
+```
+
+Remplacer l’adresse par celle du serveur voulu. Les endpoints doivent utiliser
+`http://IP:port`, avec un port ≥ 1024 hors ports Wanet. Aucune résolution DNS amont
+ni redirection n’est suivie pendant la vérification. L’accès public est HTTPS ;
+le lien gateway → serveur développeur est HTTP sur le réseau explicitement autorisé.
+
+## Données, migrations et sauvegardes
+
+Le prototype utilise SQLite en mode WAL dans `data/registry.db`. Comptes, sessions,
+organisations, projets, domaines, file d’indexation et données MyTube partagent cette base afin de
+permettre des opérations atomiques. Les migrations versionnées du dossier `migrations/` s’appliquent au lancement
+et conservent le registre.
+Une sauvegarde cohérente précède la migration, puis le worker sauvegarde au démarrage
+et toutes les 24 heures. Les instantanés sont dans `data/backups`, avec l’index JSON.
+
+```sh
+.venv/bin/python scripts/backup.py
+# Ou copier un instantané directement sur un autre disque local :
+.venv/bin/python scripts/backup.py /chemin/du/disque/sauvegardes
+```
+
+Ces fichiers contiennent des données de comptes : conserver leur accès restreint.
+Les vidéos et miniatures MyTube dans `MYTUBE_MEDIA_DIR` ne sont pas incluses dans
+ces instantanés ; les sauvegarder séparément avec la base pour pouvoir les restaurer.
+Les copies sur le même disque ne protègent pas contre sa panne. La PKI n’est jamais
+incluse dans ces exports ; elle requiert une sauvegarde séparée et protégée.
+Voir [exploitation et restauration](docs/comptes-console.md).
+
+## Vérifier
+
+```sh
+.venv/bin/python -m unittest discover -s tests -v
+node tests/browser_flow.mjs
+node tests/mytube_browser_flow.mjs
+```
+
+Les tests utilisent des bases temporaires et des ports libres, avec les certificats
+locaux. Le test navigateur utilise Chrome macOS avec un profil temporaire et Node 24,
+sans package npm ni accès à vos sessions Chrome. Aucun serveur de test ne reste lancé.
+
+## Installation hors ligne
+
+`install.sh` télécharge les dépendances une seule fois. Ensuite, aucun package,
+CDN, police, API ou service cloud n'est téléchargé à l'exécution. Pour une machine
+sans Internet, télécharger les wheels adaptés à la machine cible puis installer avec
+`pip install --no-index --find-links=CHEMIN -r requirements.txt`.
+
+## Limites actuelles
+
+La connexion compte → console est une intégration réservée aux deux services Wanet,
+avec code à usage unique, état de navigateur et preuve du vérificateur. Ce n’est pas
+encore un fournisseur OAuth/OIDC destiné aux applications tierces. La bascule de
+compte est propre à chaque interface ; utiliser « Changer de compte » dans la console
+pour choisir un autre compte. Elle n’isole pas les cookies de tout le navigateur.
+
+Pas encore de MFA, récupération autonome de mot de passe, transfert de propriétaire,
+hébergement de code ni navigateur natif. Un opérateur local peut réinitialiser un
+compte avec le script documenté. La gateway HTTP couvre GET/HEAD/POST/PUT/PATCH/DELETE/OPTIONS,
+avec corps de requête limité à 2 Mio et réponse à 8 Mio ; pas de WebSocket ni streaming.
+Le contrôle Wanet Ready porte sur la preuve, le manifeste et les ressources HTML directes
+de l’accueil, pas sur toutes les dépendances JavaScript/CSS transitives.
+Les services Chat et Files sont encore des présentations. Le PDF reste la feuille
+de route globale ; cette livraison rend opérationnels les comptes, MyTube et le parcours
+principal de publication de la console.
+
+## FreeChat Android
+
+APK de test : [dist/FreeChat.apk](dist/FreeChat.apk), Android 9+.
+Installation, fonctionnalités, rétention et limites : [guide FreeChat](docs/freechat.md).
+Le service est intégré à `wanet_web.py` ; aucun serveur supplémentaire à lancer.
+
+Application Mac : [dist/FreeChat-mac.zip](dist/FreeChat-mac.zip). Version web :
+https://freechat.wanet.com. Sources : `mobile/freechat` (Android),
+`desktop/freechat-mac` (macOS), `services/freechat` (serveur), `sites/chat` (web).
+
+## Navigateur Wanet Search
+
+Sources et documentation : [wanet-search](wanet-search/README.md). Binaires :
+[Android](wanet-search/releases/WanetSearch-android.apk) et
+[macOS Intel 11.3+](wanet-search/releases/WanetSearch-macOS-11.3-Intel.zip).
+Le bouton « Mode IA » de ces binaires pointe vers un service qui ne fait plus
+partie du projet.
+
+## Recompiler les applications Android
+
+Les outils de compilation ne sont pas fournis. Installer un JDK 17 et le SDK
+Android (35 pour FreeChat, 36 pour Wanet Search), indiquer son emplacement dans
+`local.properties` (`sdk.dir=…`), puis lancer `./gradlew assembleDebug` dans
+`mobile/freechat` ou `wanet-search/apps/android`. Les APK de test sont signées
+avec la clé de débogage `~/.android/debug.keystore` : la conserver pour que les
+mises à jour s'installent par-dessus les versions existantes.

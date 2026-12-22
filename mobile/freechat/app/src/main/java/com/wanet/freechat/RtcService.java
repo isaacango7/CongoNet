@@ -1,0 +1,8 @@
+package com.wanet.freechat;
+import android.app.*;import android.content.*;import android.content.pm.ServiceInfo;import android.media.AudioManager;import android.os.*;
+public class RtcService extends Service {
+ PowerManager.WakeLock wake;
+ public void onCreate(){super.onCreate();SyncService.channels(this);}
+ public int onStartCommand(Intent i,int flags,int startId){String id=i==null?"":i.getStringExtra("call");boolean audioOnly=i!=null&&i.getBooleanExtra("audioOnly",false);Notification n=new Notification.Builder(this,"connection").setSmallIcon(R.drawable.ic_freechat).setContentTitle(audioOnly?"FreeChat · Appel audio":"FreeChat · Appel vidéo").setContentText("Touchez pour revenir à l’appel").setContentIntent(PendingIntent.getActivity(this,900,new Intent(this,RtcActivity.class).putExtra("call",id).putExtra("audioOnly",audioOnly).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE)).setOngoing(true).build();if(Build.VERSION.SDK_INT>=30)startForeground(9,n,audioOnly?ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE:ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE|ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA);else startForeground(9,n);getSystemService(AudioManager.class).setMode(AudioManager.MODE_IN_COMMUNICATION);AudioService.route(this,true);wake=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"FreeChat:call");wake.acquire(2*60*60*1000L);return START_NOT_STICKY;}
+ public void onDestroy(){if(wake!=null&&wake.isHeld())wake.release();AudioManager m=getSystemService(AudioManager.class);if(Build.VERSION.SDK_INT>=31)m.clearCommunicationDevice();m.setMode(AudioManager.MODE_NORMAL);super.onDestroy();}public IBinder onBind(Intent i){return null;}
+}

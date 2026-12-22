@@ -1,0 +1,12 @@
+"""Shared paths, including when binding privileged ports through sudo."""
+import os
+from pathlib import Path
+import pwd
+
+ROOT = Path(__file__).resolve().parent
+CALLER_HOME = Path(pwd.getpwuid(int(os.environ['SUDO_UID'])).pw_dir) if os.environ.get('SUDO_UID') else Path.home()
+PKI = Path(os.environ.get('WANET_PKI', str(CALLER_HOME / 'WanetLinkPKI')))
+
+
+def index_path():
+    return Path(os.environ.get('WANET_INDEX_PATH', str(ROOT / 'data/sites.json')))

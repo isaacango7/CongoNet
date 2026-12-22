@@ -1,0 +1,231 @@
+#!/usr/bin/env bash
+# WanetLink : démarrer, arrêter et surveiller les services du réseau.
+#   ./wanet start | stop | restart | status | logs [service] | info | trust | update
+set -u
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT" || exit 1
+PY="$ROOT/.venv/bin/python"
+RUN="$ROOT/data/run"
+LOGS="$ROOT/data/logs"
+PKI_DIR="${WANET_PKI:-$HOME/WanetLinkPKI}"
+SERVICES="registry web dns"
+
+script_of() {
+  case "$1" in
+    registry) echo wanet_registry.py ;;
+    web) echo wanet_web.py ;;
+    dns) echo wanet_dns.py ;;
+  esac
+}
+
+label_of() {
+  case "$1" in
+    registry) echo "Registre (port ${WANET_REGISTRY_PORT:-8443})" ;;
+    web) echo "Sites HTTPS (port ${WANET_WEB_PORT:-443})" ;;
+    dns) echo "DNS (port ${WANET_DNS_PORT:-53})" ;;
+  esac
+}
+
+require_install() {
+  if [ ! -x "$PY" ]; then
+    echo "Environnement Python absent. Lancer d'abord : bash install.sh" >&2
+    exit 1
+  fi
+  if [ ! -f "$PKI_DIR/wanet-platform.crt" ] || [ ! -f "$PKI_DIR/wanet-platform.key" ]; then
+    echo "Certificats absents de $PKI_DIR. Lancer : $PY scripts/setup_pki.py" >&2
+    exit 1
+  fi
+}
+
+pid_of() {
+  local file="$RUN/$1.pid" pid
+  [ -f "$file" ] || return 1
+  pid="$(cat "$file" 2>/dev/null)"
+  case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+  # kill -0 échoue aussi sur un processus root : ps tranche.
+  ps -p "$pid" >/dev/null 2>&1 || return 1
+  echo "$pid"
+}
+
+# 0 : port libre et accessible, 1 : droits administrateur requis, 2 : port déjà pris.
+port_state() {
+  "$PY" -B - "$1" "$2" <<'PYTHON'
+import errno, socket, sys
+kind = socket.SOCK_DGRAM if sys.argv[1] == 'udp' else socket.SOCK_STREAM
+sock = socket.socket(socket.AF_INET, kind)
+try:
+    sock.bind(('0.0.0.0', int(sys.argv[2])))
+except PermissionError:
+    sys.exit(1)
+except OSError as error:
+    sys.exit(2 if error.errno == errno.EADDRINUSE else 1)
+finally:
+    sock.close()
+PYTHON
+}
+
+lan_ip() {
+  if [ -n "${WANET_IP:-}" ]; then echo "$WANET_IP"; return; fi
+  "$PY" -B - <<'PYTHON'
+import socket, subprocess
+try:
+    print(subprocess.check_output(['ipconfig', 'getifaddr', 'en0'], text=True, stderr=subprocess.DEVNULL).strip())
+except Exception:
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        probe.connect(('10.255.255.255', 1)); print(probe.getsockname()[0])
+    except OSError:
+        print('adresse inconnue')
+    finally:
+        probe.close()
+PYTHON
+}
+
+start_one() {
+  local name="$1" kind="$2" port="$3" script state pid
+  script="$(script_of "$name")"
+  if pid="$(pid_of "$name")"; then
+    echo "  = $(label_of "$name") déjà lancé (pid $pid)"
+    return 0
+  fi
+  port_state "$kind" "$port"; state=$?
+  if [ "$state" = 2 ]; then
+    echo "  ! $(label_of "$name") : le port $port est déjà utilisé par un autre programme." >&2
+    return 1
+  fi
+  if [ "$state" = 1 ]; then
+    echo "  Le port $port demande les droits administrateur (mot de passe de session)."
+    sudo -v || return 1
+    # sudo efface l'environnement : transmettre les réglages Wanet.
+    local settings=() line
+    while IFS= read -r line; do settings+=("$line"); done < <(env | grep -E '^(WANET|MYTUBE)_[A-Z_]+=' || true)
+    sudo env PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 ${settings[@]+"${settings[@]}"} \
+      nohup "$PY" "$ROOT/$script" >>"$LOGS/$name.log" 2>&1 &
+  else
+    PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 nohup "$PY" "$ROOT/$script" >>"$LOGS/$name.log" 2>&1 &
+  fi
+  echo $! >"$RUN/$name.pid"
+  sleep 2
+  if pid="$(pid_of "$name")"; then
+    echo "  + $(label_of "$name") lancé (pid $pid)"
+  else
+    echo "  ! $(label_of "$name") ne démarre pas. Dernières lignes de $LOGS/$name.log :" >&2
+    tail -n 15 "$LOGS/$name.log" >&2
+    rm -f "$RUN/$name.pid"
+    return 1
+  fi
+}
+
+stop_one() {
+  local name="$1" pid tries=0
+  if ! pid="$(pid_of "$name")"; then
+    rm -f "$RUN/$name.pid"
+    echo "  = $(label_of "$name") déjà arrêté"
+    return 0
+  fi
+  kill "$pid" 2>/dev/null || sudo kill "$pid"
+  while ps -p "$pid" >/dev/null 2>&1 && [ "$tries" -lt 20 ]; do sleep 0.5; tries=$((tries + 1)); done
+  if ps -p "$pid" >/dev/null 2>&1; then
+    kill -9 "$pid" 2>/dev/null || sudo kill -9 "$pid"
+  fi
+  rm -f "$RUN/$name.pid"
+  echo "  - $(label_of "$name") arrêté"
+}
+
+show_info() {
+  local ip; ip="$(lan_ip)"
+  cat <<TEXT
+
+Adresse de ce serveur sur le réseau : $ip
+
+Sur chaque appareil (téléphone, ordinateur) du même réseau Wi-Fi :
+  1. Régler le serveur DNS sur $ip (réglages Wi-Fi > DNS manuel).
+  2. Installer le certificat d'autorité : $PKI_DIR/wanetlink-ca.crt
+     (FreeChat et Wanet Search l'intègrent déjà : rien à installer pour eux).
+
+Sites :
+  https://wanet.com            recherche
+  https://compte.wanet.com     créer un compte, se connecter
+  https://console.wanet.com    publier un site
+  https://freechat.wanet.com   messagerie et appels (web)
+  https://mytube.wanet.com     vidéos
+  https://wanetlink.com        présentation du réseau
+
+Applications : dist/FreeChat.apk, dist/FreeChat-mac.zip,
+               wanet-search/releases/ (navigateur Android et macOS)
+
+Pour naviguer depuis ce serveur lui-même (macOS) : ./wanet trust
+TEXT
+}
+
+case "${1:-}" in
+  start)
+    require_install
+    mkdir -p "$RUN" "$LOGS"
+    echo "Démarrage de WanetLink"
+    failed=0
+    start_one registry tcp "${WANET_REGISTRY_PORT:-8443}" || failed=1
+    start_one web tcp "${WANET_WEB_PORT:-443}" || failed=1
+    start_one dns udp "${WANET_DNS_PORT:-53}" || failed=1
+    [ "$failed" = 0 ] || { echo "Un service n'a pas démarré : voir ci-dessus." >&2; exit 1; }
+    show_info
+    ;;
+  stop)
+    echo "Arrêt de WanetLink"
+    for name in dns web registry; do stop_one "$name"; done
+    ;;
+  restart)
+    "$0" stop && "$0" start
+    ;;
+  status)
+    for name in $SERVICES; do
+      if pid="$(pid_of "$name")"; then echo "  en marche  $(label_of "$name") (pid $pid)"
+      else echo "  arrêté     $(label_of "$name")"; fi
+    done
+    ;;
+  logs)
+    mkdir -p "$LOGS"
+    if [ -n "${2:-}" ]; then tail -n 60 -f "$LOGS/$2.log"; else tail -n 30 -f "$LOGS"/*.log; fi
+    ;;
+  info)
+    require_install
+    show_info
+    ;;
+  trust)
+    # Permet à ce Mac de résoudre *.wanet.com vers lui-même et de faire
+    # confiance au certificat, sans toucher au DNS du reste d'Internet.
+    if [ "$(uname -s)" != Darwin ]; then
+      echo "Commande prévue pour macOS. Sous Linux : pointer le DNS du poste vers $(lan_ip)"
+      echo "et ajouter $PKI_DIR/wanetlink-ca.crt aux autorités de confiance du système."
+      exit 1
+    fi
+    [ -f "$PKI_DIR/wanetlink-ca.crt" ] || { echo "Certificat absent : $PKI_DIR/wanetlink-ca.crt" >&2; exit 1; }
+    echo "Droits administrateur requis (mot de passe de session)."
+    sudo mkdir -p /etc/resolver || exit 1
+    for zone in wanet.com wanetlink.com; do
+      printf 'nameserver 127.0.0.1\nport %s\n' "${WANET_DNS_PORT:-53}" | sudo tee "/etc/resolver/$zone" >/dev/null
+    done
+    sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$PKI_DIR/wanetlink-ca.crt" \
+      && echo "Ce Mac résout wanet.com localement et fait confiance au certificat WanetLink."
+    ;;
+  update)
+    require_install
+    git pull --ff-only || exit 1
+    "$PY" -m pip install --quiet --disable-pip-version-check -r requirements.txt || exit 1
+    echo "Mise à jour installée. Relancer : ./wanet restart"
+    ;;
+  *)
+    cat <<TEXT
+WanetLink
+  ./wanet start     démarrer le registre, les sites HTTPS et le DNS
+  ./wanet stop      tout arrêter
+  ./wanet restart   arrêter puis redémarrer
+  ./wanet status    voir ce qui tourne
+  ./wanet logs      suivre les journaux (./wanet logs web | dns | registry)
+  ./wanet info      adresse du serveur, réglages des appareils, liste des sites
+  ./wanet trust     macOS : naviguer sur wanet.com depuis ce serveur
+  ./wanet update    récupérer la dernière version depuis GitHub
+TEXT
+    ;;
+esac
