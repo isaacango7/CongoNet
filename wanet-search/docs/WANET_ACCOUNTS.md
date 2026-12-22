@@ -12,5 +12,5 @@ locaux. Les apps Apple et Windows n’ont pas encore de stockage Keychain/DPAPI 
 OIDC, même si leurs profils navigateur locaux existent.
 
 Les cookies navigateur restent dans le profil du moteur. Ils ne sont pas copiés
-vers FreeChat ni une autre application. La connexion à une app tierce doit passer
+vers CongoChat ni une autre application. La connexion à une app tierce doit passer
 par le serveur OIDC et son écran de consentement.

@@ -1,28 +1,28 @@
-# WanetLink
+# CongoNet
 
 Réseau local autonome : DNS, HTTPS, recherche, comptes, console développeur,
-MyTube, le navigateur **Wanet Search** et la messagerie **FreeChat**.
+MyTube, le navigateur **Wanet Search** et la messagerie **CongoChat**.
 Les services fonctionnent sans accès à Internet. Python 3.11+ ; quatre dépendances,
 versions fixées dans `requirements.txt`.
 
 ## Installer sur une machine (une commande)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/isaacango7/WanetLink/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/isaacango7/CongoNet/main/install.sh | bash
 ```
 
-La commande télécharge le projet dans `~/WanetLink`, installe Python s'il manque,
+La commande télécharge le projet dans `~/CongoNet`, installe Python s'il manque,
 crée l'environnement `.venv`, installe les dépendances et prépare les certificats
-dans `~/WanetLinkPKI`. macOS et Linux. Autre dossier : préfixer `bash` par
+dans `~/CongoNetPKI`. macOS et Linux. Autre dossier : préfixer `bash` par
 `WANET_DIR=/chemin`.
 
-**Certificats.** Les applications déjà compilées (FreeChat, Wanet Search) font
+**Certificats.** Les applications déjà compilées (CongoChat, Wanet Search) font
 confiance à l'autorité de certification du serveur d'origine. Pour qu'elles
-fonctionnent avec un nouveau serveur, copier le dossier `~/WanetLinkPKI` du
+fonctionnent avec un nouveau serveur, copier le dossier `~/CongoNetPKI` du
 serveur d'origine vers la nouvelle machine **avant** d'installer :
 
 ```sh
-scp -r ~/WanetLinkPKI utilisateur@adresse-nouvelle-machine:~/
+scp -r ~/CongoNetPKI utilisateur@adresse-nouvelle-machine:~/
 ```
 
 Sans cette copie, l'installation crée une nouvelle autorité : les sites
@@ -33,7 +33,7 @@ Les clés privées ne sont jamais dans le dépôt.
 ## Démarrer
 
 ```sh
-cd ~/WanetLink
+cd ~/CongoNet
 ./wanet start      # registre, sites HTTPS et DNS
 ./wanet status     # ce qui tourne
 ./wanet info       # adresse du serveur et réglages des appareils
@@ -46,7 +46,7 @@ cd ~/WanetLink
 Sur macOS les ports 443 et 53 s'ouvrent sans mot de passe ; sous Linux `./wanet`
 demande `sudo`. Le serveur HTTPS abandonne alors les privilèges root pour retrouver
 l'utilisateur appelant. Les certificats sont recherchés dans le dossier
-`WanetLinkPKI` de cet utilisateur. Journaux : `data/logs`.
+`CongoNetPKI` de cet utilisateur. Journaux : `data/logs`.
 
 Lancement manuel, un terminal par service, si besoin de déboguer :
 
@@ -64,10 +64,10 @@ Ouvrir :
 - https://registry.wanet.com — services publiés ;
 - https://time.wanet.com — heure locale du réseau.
 - https://mytube.wanet.com — vidéos et chaînes MyTube.
-- https://freechat.wanet.com — messagerie FreeChat dans le navigateur.
+- https://congochat.wanet.com — messagerie CongoChat dans le navigateur.
 
 Les appareils doivent utiliser l’IP LAN du Mac comme serveur DNS et faire confiance
-à l’autorité de certification WanetLink. Les certificats existants sont conservés.
+à l’autorité de certification CongoNet. Les certificats existants sont conservés.
 Le DNS suit automatiquement les changements d’adresse DHCP de l’interface `en0`
 (vérification toutes les 5 secondes; TTL des réponses locales de 5 secondes). Pour
 un autre adaptateur, démarrer DNS avec `WANET_INTERFACE=nom_interface`. Une adresse
@@ -108,9 +108,9 @@ Le serveur Web démarre automatiquement le worker de conversion.
 `identifiant@wanet.com`. Les comptes existants gardent leur identifiant et peuvent
 se connecter avec leur adresse complète. La création se fait par étapes.
 
-**WanetLink** : le site `wanetlink.com` présente le réseau en huit sections et quatre
+**CongoNet** : le site `congonet.com` présente le réseau en huit sections et quatre
 pages. Wanet Search contient des liens directs vers Compte, Console, MyTube Studio,
-Shorts et les pages WanetLink. Le registre reste accessible aux services mais n'est
+Shorts et les pages CongoNet. Le registre reste accessible aux services mais n'est
 pas proposé dans les résultats publics.
 
 ## Reconstruire l'index avec WanetBot
@@ -147,7 +147,7 @@ qui ne présente pas la preuve correcte est refusé.
 
 | Variable | Valeur par défaut | Usage |
 | --- | --- | --- |
-| `WANET_PKI` | `~/WanetLinkPKI` de l’utilisateur appelant | Certificats existants |
+| `WANET_PKI` | `~/CongoNetPKI` de l’utilisateur appelant | Certificats existants |
 | `WANET_WEB_PORT` | `443` | HTTPS public et port utilisé par le robot |
 | `WANET_REGISTRY_PORT` | `8443` | Registre ; fournir aussi au Web et au robot si modifié |
 | `WANET_INDEX_PATH` | `data/sites.json` | Index partagé Web/robot/worker ; chemin alternatif pour tests |
@@ -231,15 +231,15 @@ Les services Chat et Files sont encore des présentations. Le PDF reste la feuil
 de route globale ; cette livraison rend opérationnels les comptes, MyTube et le parcours
 principal de publication de la console.
 
-## FreeChat Android
+## CongoChat Android
 
-APK de test : [dist/FreeChat.apk](dist/FreeChat.apk), Android 9+.
-Installation, fonctionnalités, rétention et limites : [guide FreeChat](docs/freechat.md).
+APK de test : [dist/CongoChat.apk](dist/CongoChat.apk), Android 9+.
+Installation, fonctionnalités, rétention et limites : [guide CongoChat](docs/congochat.md).
 Le service est intégré à `wanet_web.py` ; aucun serveur supplémentaire à lancer.
 
-Application Mac : [dist/FreeChat-mac.zip](dist/FreeChat-mac.zip). Version web :
-https://freechat.wanet.com. Sources : `mobile/freechat` (Android),
-`desktop/freechat-mac` (macOS), `services/freechat` (serveur), `sites/chat` (web).
+Application Mac : [dist/CongoChat-mac.zip](dist/CongoChat-mac.zip). Version web :
+https://congochat.wanet.com. Sources : `mobile/congochat` (Android),
+`desktop/congochat-mac` (macOS), `services/congochat` (serveur), `sites/chat` (web).
 
 ## Navigateur Wanet Search
 
@@ -252,8 +252,8 @@ partie du projet.
 ## Recompiler les applications Android
 
 Les outils de compilation ne sont pas fournis. Installer un JDK 17 et le SDK
-Android (35 pour FreeChat, 36 pour Wanet Search), indiquer son emplacement dans
+Android (35 pour CongoChat, 36 pour Wanet Search), indiquer son emplacement dans
 `local.properties` (`sdk.dir=…`), puis lancer `./gradlew assembleDebug` dans
-`mobile/freechat` ou `wanet-search/apps/android`. Les APK de test sont signées
+`mobile/congochat` ou `wanet-search/apps/android`. Les APK de test sont signées
 avec la clé de débogage `~/.android/debug.keystore` : la conserver pour que les
 mises à jour s'installent par-dessus les versions existantes.

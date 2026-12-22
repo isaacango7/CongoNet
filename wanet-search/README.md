@@ -1,7 +1,7 @@
 # Wanet Search 0.1.0
 
-Application navigateur de l’écosystème WanetLink. Le domaine de recherche reste
-`wanet.com`; le site officiel du projet demeure `wanetlink.com`. Le navigateur
+Application navigateur de l’écosystème CongoNet. Le domaine de recherche reste
+`wanet.com`; le site officiel du projet demeure `congonet.com`. Le navigateur
 utilise les DNS du réseau auquel l’appareil est connecté et n’ajoute aucun
 contournement DNS.
 
@@ -10,11 +10,11 @@ contournement DNS.
 - **Android** : application Kotlin/Compose compilable, WebView Chromium système,
   onglets persistants, navigation privée, profils WebView distincts lorsque le
   WebView installé expose `MULTI_PROFILE`, historique et favoris locaux par
-  profil, téléchargements natifs Android, CA WanetLink embarquée pour les domaines
+  profil, téléchargements natifs Android, CA CongoNet embarquée pour les domaines
   Wanet, connexion OIDC Authorization Code + PKCE et coffre Android Keystore.
 - **iOS/iPadOS et macOS 11.3+** : applications SwiftUI/WKWebView dans le projet Xcode.
   Onglets, navigation privée, historique/favoris locaux, téléchargements WebKit,
-  et validation TLS avec la CA publique WanetLink. La cible minimale est iOS
+  et validation TLS avec la CA publique CongoNet. La cible minimale est iOS
   17.2 / macOS 11.3. Sur macOS 11.3 à 14.1, le profil principal conserve ses cookies
   dans le magasin WebKit persistant système; les profils persistants séparés ne
   sont proposés qu’à partir de macOS 14.2. Le build attend Xcode complet.
@@ -36,7 +36,7 @@ plateformes n’est donc annoncé comme validé.
 
 Le travail est isolé dans `wanet-search/`, `services/platform/oidc.py`, le
 dispatch Compte existant, `migrations/012_oidc.sql` et son test. Les scripts DNS,
-PKI, Wanet Search web, WanetBot, FreeChat et le domaine `wanetlink.com` ne sont
+PKI, Wanet Search web, WanetBot, CongoChat et le domaine `congonet.com` ne sont
 pas remplacés. L’endpoint `auth.wanet.com` est servi par le service HTTPS Wanet
 existant.
 
@@ -45,7 +45,7 @@ applique les migrations versionnées. Pour créer une clé RSA OIDC de productio
 une seule fois, sur l’hôte serveur :
 
 ```sh
-cd /chemin/vers/WanetLink
+cd /chemin/vers/CongoNet
 ./.venv/bin/python scripts/create_oidc_signing_key.py
 ```
 
@@ -64,10 +64,10 @@ sudo .venv/bin/python wanet_web.py
 ```
 
 La migration `012_oidc.sql` crée le registre clients (`wanet-search.android`,
-`wanet-search.ios`, `wanet-search.desktop`, `freechat.web`) et tables OIDC. Le
+`wanet-search.ios`, `wanet-search.desktop`, `congochat.web`) et tables OIDC. Le
 point de découverte est `https://auth.wanet.com/.well-known/openid-configuration`.
 Le serveur doit résoudre `auth.wanet.com` et présenter une chaîne TLS valide de
-la CA WanetLink. La clé privée n’est jamais embarquée dans les apps.
+la CA CongoNet. La clé privée n’est jamais embarquée dans les apps.
 
 ## Android
 
@@ -121,7 +121,7 @@ dotnet publish -c Release -r win-x64 --self-contained false
 Le dossier d’état de chaque profil est sous `%LOCALAPPDATA%\Wanet\Search` et le
 WebView2 User Data Folder est distinct par profil. Edge WebView2 utilise la
 confiance système Windows; l’installation administrée du certificat public CA
-WanetLink sur les postes est nécessaire pour valider `*.wanet.com`. La validation
+CongoNet sur les postes est nécessaire pour valider `*.wanet.com`. La validation
 TLS n’est pas désactivée.
 
 ## Tests présents
@@ -146,7 +146,7 @@ Pour le test HTTPS OIDC, qui ouvre un port loopback :
 - [Comptes Wanet](docs/WANET_ACCOUNTS.md)
 - [SSO OIDC](docs/WANET_SSO.md)
 - [PKI Wanet](docs/WANET_PKI.md)
-- [Réseau WanetLink](docs/WANET_NETWORK.md)
+- [Réseau CongoNet](docs/WANET_NETWORK.md)
 - [Téléchargements](docs/DOWNLOADS.md)
 - [Limites iOS](docs/IOS_LIMITATIONS.md)
 - [Spécification visuelle](docs/DESIGN_SPEC.md)

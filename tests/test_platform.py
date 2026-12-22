@@ -41,7 +41,7 @@ class PlatformTests(unittest.TestCase):
         cls.temp.cleanup()
 
     def request(self, host, path):
-        context = ssl.create_default_context(cafile=str(web.PKI / 'wanetlink-ca.crt'))
+        context = ssl.create_default_context(cafile=str(web.PKI / 'congonet-ca.crt'))
         connection = http.client.HTTPSConnection(host, self.servers[1].server_port, context=context)
         import socket
         connection._create_connection = lambda address, timeout, source_address=None: socket.create_connection(('127.0.0.1', address[1]), timeout)

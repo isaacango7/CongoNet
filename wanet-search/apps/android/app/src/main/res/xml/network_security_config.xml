@@ -4,7 +4,7 @@
     </base-config>
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="true">wanet.com</domain>
-        <domain includeSubdomains="true">wanetlink.com</domain>
+        <domain includeSubdomains="true">congonet.com</domain>
         <trust-anchors>
             <certificates src="system" />
             <certificates src="@raw/wanet_ca" />

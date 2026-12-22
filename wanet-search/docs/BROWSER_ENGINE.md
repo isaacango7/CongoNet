@@ -17,9 +17,9 @@ autorise les moteurs alternatifs uniquement dans des programmes avec entitlement
 spécifiques, ce qui ne constitue pas notre cible générale actuelle.
 
 TLS reste strict sur tous les moteurs. Android et Apple connaissent le certificat
-public racine WanetLink dans le périmètre de l’app; Windows WebView2 suit la
+public racine CongoNet dans le périmètre de l’app; Windows WebView2 suit la
 confiance Windows et requiert que l’administrateur installe la racine publique
-WanetLink dans le magasin de certificats du poste. Aucun callback ne contourne
+CongoNet dans le magasin de certificats du poste. Aucun callback ne contourne
 les erreurs de certificat.
 
 | Fonction | Android | Apple | Windows |

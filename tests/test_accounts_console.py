@@ -29,7 +29,7 @@ class Browser:
         self.csrf = {}
 
     def request(self, host, path, data=None, origin=None, csrf=None, extra=None, method=None, raw=None):
-        context = ssl.create_default_context(cafile=str(web.PKI / 'wanetlink-ca.crt'))
+        context = ssl.create_default_context(cafile=str(web.PKI / 'congonet-ca.crt'))
         connection = http.client.HTTPSConnection(host, self.server.server_port, context=context, timeout=10)
         connection._create_connection = lambda address, timeout, source_address=None: socket.create_connection(('127.0.0.1', address[1]), timeout)
         headers = {'Host':host,'Cookie':'; '.join(f'{k}={v}' for k,v in self.cookies.get(host,{}).items()),'User-Agent':'Wanet test browser'}

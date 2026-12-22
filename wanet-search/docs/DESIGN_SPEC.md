@@ -55,7 +55,7 @@ bloque la saisie ou le retour.
    de type cohérentes, état textuel toujours présent, actions contextuelles.
 10. **Paramètres** : navigation par sections sur desktop, liste groupée sur mobile;
     commandes alignées, valeur actuelle visible.
-11. **WanetLink indisponible** : illustration réseau abstraite locale, titre
+11. **CongoNet indisponible** : illustration réseau abstraite locale, titre
     explicite, « Réessayer » et « Diagnostic réseau », détail technique replié.
 12. **Autocomplétion** : liste sous le champ, icône par source (historique,
     favori, domaine, recherche), domaine secondaire et sélection clavier.

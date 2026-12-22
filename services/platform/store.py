@@ -22,7 +22,7 @@ HASH_SLOTS = threading.BoundedSemaphore(2)
 DUMMY_HASH = HASHER.hash(secrets.token_urlsafe(32))
 SESSION_SECONDS = 7 * 86400
 IDLE_SECONDS = 86400
-RESERVED = set('wanet www auth compte console docs api time search registry admin status downloads packages apps hosting mail chat video files news mytube wikipedia wiki freechat voix ai'.split())
+RESERVED = set('wanet www auth compte console docs api time search registry admin status downloads packages apps hosting mail chat video files news mytube wikipedia wiki congochat voix ai'.split())
 
 
 class Problem(Exception):
@@ -70,16 +70,16 @@ def backup(destination=None):
     with closing(sqlite3.connect(registry.DATABASE)) as source, closing(sqlite3.connect(target)) as out:
         source.backup(out)
         out.execute('PRAGMA journal_mode=DELETE')
-        # FreeChat is a delivery queue, not a cloud history backup. Never retain
+        # CongoChat is a delivery queue, not a cloud history backup. Never retain
         # temporary message payloads or mobile bearer sessions in daily snapshots.
-        if out.execute("SELECT 1 FROM sqlite_master WHERE name='freechat_messages'").fetchone():
+        if out.execute("SELECT 1 FROM sqlite_master WHERE name='congochat_messages'").fetchone():
             out.execute('PRAGMA secure_delete=ON')
-            out.execute("UPDATE freechat_messages SET body='',media_path=''")
-            out.execute('DELETE FROM freechat_statuses')
-            out.execute('DELETE FROM freechat_status_views') if out.execute("SELECT 1 FROM sqlite_master WHERE name='freechat_status_views'").fetchone() else None
-            out.execute('DELETE FROM freechat_tokens')
-            out.execute('DELETE FROM freechat_signals')
-            out.execute("UPDATE freechat_calls SET state='ended'")
+            out.execute("UPDATE congochat_messages SET body='',media_path=''")
+            out.execute('DELETE FROM congochat_statuses')
+            out.execute('DELETE FROM congochat_status_views') if out.execute("SELECT 1 FROM sqlite_master WHERE name='congochat_status_views'").fetchone() else None
+            out.execute('DELETE FROM congochat_tokens')
+            out.execute('DELETE FROM congochat_signals')
+            out.execute("UPDATE congochat_calls SET state='ended'")
             out.commit()
             out.execute('VACUUM')
     # Index is public; copy beside the consistent database snapshot.
@@ -105,7 +105,7 @@ def initialize():
         connection.execute('PRAGMA journal_mode=WAL')
     os.chmod(registry.DATABASE, 0o600)
     with db(True) as connection:
-        for domain, name in [('compte.wanet.com', 'Wanet Account'), ('auth.wanet.com', 'Wanet Identity'), ('console.wanet.com', 'Wanet Console'), ('mytube.wanet.com', 'MyTube'), ('freechat.wanet.com', 'FreeChat')]:
+        for domain, name in [('compte.wanet.com', 'Wanet Account'), ('auth.wanet.com', 'Wanet Identity'), ('console.wanet.com', 'Wanet Console'), ('mytube.wanet.com', 'MyTube'), ('congochat.wanet.com', 'CongoChat')]:
             connection.execute('''INSERT OR IGNORE INTO services
                 (domain,name,type,category,scheme,host,port,status,indexable,system,owner_type,created_at,updated_at)
                 VALUES (?,?,'system','Infrastructure','https','127.0.0.1',443,'active',0,1,'system',?,?)''',
@@ -113,7 +113,7 @@ def initialize():
         connection.execute("UPDATE services SET indexable=1,category='Vidéo',description='MyTube : vidéos, chaînes et créateurs du réseau Wanet.' WHERE domain='mytube.wanet.com' AND system=1")
         connection.execute("UPDATE services SET indexable=1,category='Compte',description='Wanet Compte : identité et sessions du réseau.' WHERE domain='compte.wanet.com' AND system=1")
         connection.execute("UPDATE services SET indexable=1,category='Développeurs',description='Wanet Console : projets et publication du réseau.' WHERE domain='console.wanet.com' AND system=1")
-        connection.execute("UPDATE services SET indexable=1,category='Communication',description='FreeChat : messagerie privée WanetLink pour les discussions individuelles et de groupe, le partage de médias et les appels audio et vidéo via votre compte Wanet, même sans Internet extérieur.' WHERE domain='freechat.wanet.com' AND system=1")
+        connection.execute("UPDATE services SET indexable=1,category='Communication',description='CongoChat : messagerie privée CongoNet pour les discussions individuelles et de groupe, le partage de médias et les appels audio et vidéo via votre compte Wanet, même sans Internet extérieur.' WHERE domain='congochat.wanet.com' AND system=1")
         connection.execute("UPDATE services SET name='MyTube (ancienne adresse)',indexable=0 WHERE domain='video.wanet.com' AND system=1")
         connection.execute("UPDATE services SET indexable=0 WHERE domain='registry.wanet.com' AND system=1")
 

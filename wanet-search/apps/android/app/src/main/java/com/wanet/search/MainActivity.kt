@@ -131,7 +131,7 @@ class MainActivity : ComponentActivity() {
                 val claims = verifyIdToken(token.getString("id_token"), pending.getString("nonce"))
                 val account = WanetAccount(claims.getString("sub"), claims.optString("name", claims.optString("preferred_username", "Compte Wanet")), claims.optString("email"), token.getString("access_token"), token.optString("refresh_token"), System.currentTimeMillis() + token.optLong("expires_in") * 1000)
                 runOnUiThread { vault.clearPending(); savedAccounts = vault.accounts().filterNot { it.subject == account.subject } + account; vault.saveAccount(account); oidcNotice = "Compte Wanet connecté : ${account.name}"; restoreAfterOAuth() }
-            } catch (_: Exception) { runOnUiThread { vault.clearPending(); oidcNotice = "Connexion Wanet impossible. Vérifiez le réseau WanetLink et le service Compte."; restoreAfterOAuth() } }
+            } catch (_: Exception) { runOnUiThread { vault.clearPending(); oidcNotice = "Connexion Wanet impossible. Vérifiez le réseau CongoNet et le service Compte."; restoreAfterOAuth() } }
         }.start()
         return true
     }
@@ -456,8 +456,8 @@ private fun NewTab(store: BrowserStore, profileId: String, onNavigate: (String) 
         }
         item {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color(0xFF171A1C)).padding(vertical = 15.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.SpaceEvenly) {
-                listOf("⌕" to "WanetSearch", "☏" to "FreeChat", "▶" to "MyTube", "◆" to "Students", "⠿" to "Plus").forEachIndexed { index, pair ->
-                    Column(Modifier.width(78.dp).clickable { when(index) { 0 -> onNavigate("wanet.com"); 1 -> onNavigate("freechat.wanet.com"); 2 -> onNavigate("mytube.wanet.com"); 3 -> onNavigate("students.wanet.com"); else -> onPlus() } }, horizontalAlignment = Alignment.CenterHorizontally) {
+                listOf("⌕" to "WanetSearch", "☏" to "CongoChat", "▶" to "MyTube", "◆" to "Students", "⠿" to "Plus").forEachIndexed { index, pair ->
+                    Column(Modifier.width(78.dp).clickable { when(index) { 0 -> onNavigate("wanet.com"); 1 -> onNavigate("congochat.wanet.com"); 2 -> onNavigate("mytube.wanet.com"); 3 -> onNavigate("students.wanet.com"); else -> onPlus() } }, horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.size(54.dp).clip(CircleShape).background(Color(0xFF24282A)), contentAlignment = Alignment.Center) { Text(pair.first, color = if(index == 4) ink else accent, fontSize = 26.sp, fontWeight = FontWeight.SemiBold) }
                         Spacer(Modifier.height(7.dp)); Text(pair.second, color = ink, fontSize = 12.sp, maxLines = 1)
                     }
@@ -524,7 +524,7 @@ private data class News(val title: String, val source: String, val age: String, 
 @Composable private fun SuggestionList(query: String, store: BrowserStore, profileId: String, palette: BrowserPalette, onPick: (String) -> Unit) {
     val q = query.trim()
     if (q.isBlank()) return
-    val hostSuggestions = listOf("wanet.com", "freechat.wanet.com", "mytube.wanet.com", "students.wanet.com", "compte.wanet.com")
+    val hostSuggestions = listOf("wanet.com", "congochat.wanet.com", "mytube.wanet.com", "students.wanet.com", "compte.wanet.com")
     val local = (store.bookmarks(profileId) + store.history(profileId)).filter { it.title.contains(q, true) || it.url.contains(q, true) }.map { it.url }
     val suggestions = (local + hostSuggestions.filter { it.contains(q, true) } + "https://wanet.com/search?q=" + Uri.encode(q)).distinct().take(6)
     Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp).clip(RoundedCornerShape(20.dp)).background(palette.surface)) {
@@ -549,7 +549,7 @@ private fun BrowserPanel(kind: String, store: BrowserStore, profile: String, onC
         when (kind) {
             "history" -> LazyColumn { items(rows) { row -> EntryRow(row, palette, onOpen) } }
             "bookmarks" -> LazyColumn { items(rows) { row -> EntryRow(row, palette, onOpen) } }
-            "services" -> LazyColumn { items(listOf("Wanet Search" to "wanet.com", "FreeChat" to "freechat.wanet.com", "MyTube" to "mytube.wanet.com", "Wanet Student" to "students.wanet.com", "Wanet Compte" to "compte.wanet.com")) { (name, url) ->
+            "services" -> LazyColumn { items(listOf("Wanet Search" to "wanet.com", "CongoChat" to "congochat.wanet.com", "MyTube" to "mytube.wanet.com", "Wanet Student" to "students.wanet.com", "Wanet Compte" to "compte.wanet.com")) { (name, url) ->
                 Column(Modifier.fillMaxWidth().clickable { onOpen(url) }.padding(vertical = 15.dp)) { Text(name, color = palette.ink, fontWeight = FontWeight.Medium); Text(url, color = palette.muted, fontSize = 12.sp); HorizontalDivider(color = palette.secondary) }
             } }
             else -> LazyColumn { items(downloads) { item ->
@@ -587,8 +587,8 @@ private fun EntryRow(entry: BrowserEntry, palette: BrowserPalette, onOpen: (Stri
 private fun NetworkError(onRetry: () -> Unit) {
     val palette = LocalPalette.current
     Column(Modifier.fillMaxSize().background(palette.canvas).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Text("WanetLink n’est pas disponible", color = palette.ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp)); Text("Connectez-vous à un réseau WanetLink pour accéder à cet espace.", color = palette.muted)
+        Text("CongoNet n’est pas disponible", color = palette.ink, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp)); Text("Connectez-vous à un réseau CongoNet pour accéder à cet espace.", color = palette.muted)
         Spacer(Modifier.height(20.dp)); Text("Réessayer", color = Color.White, modifier = Modifier.clip(RoundedCornerShape(22.dp)).background(palette.accent).clickable(onClick = onRetry).padding(horizontal = 20.dp, vertical = 12.dp))
     }
 }

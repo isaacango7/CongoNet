@@ -56,7 +56,7 @@ class DependencyParser(HTMLParser):
         for value in values:
             parsed = urlsplit(value)
             host = (parsed.hostname or '').lower()
-            if host and not (host == 'wanet.com' or host.endswith('.wanet.com') or host == 'wanetlink.com' or host.endswith('.wanetlink.com')):
+            if host and not (host == 'wanet.com' or host.endswith('.wanet.com') or host == 'congonet.com' or host.endswith('.congonet.com')):
                 self.external.add(host)
 
 

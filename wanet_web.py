@@ -28,13 +28,20 @@ PORT = int(os.environ.get("WANET_WEB_PORT", "443"))
 # SITES STATIQUES
 # ============================================================
 
+# Anciens noms du réseau : redirigés vers les nouveaux.
+LEGACY_HOSTS = {
+    "wanetlink.com": "congonet.com",
+    "www.wanetlink.com": "congonet.com",
+    "freechat.wanet.com": "congochat.wanet.com",
+}
+
 HOSTS = {
 
-    # Site officiel du projet WanetLink
-    "wanetlink.com":
+    # Site officiel du projet CongoNet
+    "congonet.com":
         ROOT / "sites/main",
 
-    "www.wanetlink.com":
+    "www.congonet.com":
         ROOT / "sites/main",
 
     # Services Wanet
@@ -141,15 +148,15 @@ def load_sites():
         direct = [
             ('Wanet Compte','compte.wanet.com','/','Créer votre adresse @wanet.com et gérer vos comptes.','Compte'),
             ('Wanet Console','console.wanet.com','/','Créer, vérifier et publier un projet Wanet.','Développeurs'),
-            ('FreeChat — Messagerie et appels Wanet','freechat.wanet.com','/','FreeChat est la messagerie de WanetLink pour les discussions privées, les conversations de groupe, le partage de photos, vidéos et fichiers, ainsi que les appels audio et vidéo. Connectez-vous avec Wanet Compte et échangez sur le réseau local, sans dépendre de l’Internet extérieur.','Communication'),
+            ('CongoChat — Messagerie et appels Wanet','congochat.wanet.com','/','CongoChat est la messagerie de CongoNet pour les discussions privées, les conversations de groupe, le partage de photos, vidéos et fichiers, ainsi que les appels audio et vidéo. Connectez-vous avec Wanet Compte et échangez sur le réseau local, sans dépendre de l’Internet extérieur.','Communication'),
             ('MyTube','mytube.wanet.com','/','Découvrir les vidéos et les créateurs Wanet.','Vidéo'),
             ('MyTube Studio','mytube.wanet.com','/studio','Gérer votre chaîne, vos vidéos et vos playlists.','Vidéo'),
             ('Publier sur MyTube','mytube.wanet.com','/upload','Envoyer une vidéo ou un Short et choisir une miniature.','Vidéo'),
             ('MyTube Shorts','mytube.wanet.com','/shorts','Regarder les vidéos courtes du réseau.','Vidéo'),
-            ('WanetLink','wanetlink.com','/','Découvrir le réseau WanetLink.','WanetLink'),
-            ('Écosystème WanetLink','wanetlink.com','/ecosysteme.html','Parcourir les services du réseau.','WanetLink'),
-            ('Fonctionnement WanetLink','wanetlink.com','/fonctionnement.html','Comprendre le DNS, HTTPS et WanetBot.','WanetLink'),
-            ('Développeurs WanetLink','wanetlink.com','/developpeurs.html','Publier votre service sur Wanet.','WanetLink'),
+            ('CongoNet','congonet.com','/','Découvrir le réseau CongoNet.','CongoNet'),
+            ('Écosystème CongoNet','congonet.com','/ecosysteme.html','Parcourir les services du réseau.','CongoNet'),
+            ('Fonctionnement CongoNet','congonet.com','/fonctionnement.html','Comprendre le DNS, HTTPS et WanetBot.','CongoNet'),
+            ('Développeurs CongoNet','congonet.com','/developpeurs.html','Publier votre service sur Wanet.','CongoNet'),
         ]
         seen = {item.get('url') for item in sites}
         for title,domain,path,description,category in direct:
@@ -1024,7 +1031,7 @@ def wanet_time_data():
             "Wanet Time",
 
         "server":
-            "WanetLink",
+            "CongoNet",
 
         "version":
             "v1"
@@ -1631,8 +1638,17 @@ class Handler(
         self.connection.settimeout(15)
 
     def platform_request(self):
-        from services.freechat.http import handle as handle_freechat
-        if handle_freechat(self):
+        legacy = LEGACY_HOSTS.get(self.headers.get('Host', '').split(':')[0].lower())
+        if legacy:
+            port = os.environ.get('WANET_WEB_PORT', '443')
+            port = '' if port == '443' else ':' + port
+            self.send_response(308)
+            self.send_header('Location', f'https://{legacy}{port}{self.path}')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return True
+        from services.congochat.http import handle as handle_congochat
+        if handle_congochat(self):
             return True
         from services.mytube.http import handle as handle_mytube
         if handle_mytube(self):
@@ -1903,7 +1919,7 @@ class Handler(
         import socket
         connection = http.client.HTTPSConnection(
             "registry.wanet.com", int(os.environ.get("WANET_REGISTRY_PORT", "8443")),
-            timeout=8, context=ssl.create_default_context(cafile=str(PKI / "wanetlink-ca.crt")))
+            timeout=8, context=ssl.create_default_context(cafile=str(PKI / "congonet-ca.crt")))
         connection._create_connection = lambda address, timeout, source_address=None: socket.create_connection(
             ("127.0.0.1", address[1]), timeout, source_address)
         try:
@@ -1987,7 +2003,7 @@ def run_server():
     print("🕒 https://time.wanet.com")
     print("🕒 https://time.wanet.com/api/v1/now")
     print("")
-    print("🌐 https://wanetlink.com")
+    print("🌐 https://congonet.com")
     print("")
     print("💬 https://chat.wanet.com")
     print("🎬 https://mytube.wanet.com")
@@ -2012,8 +2028,8 @@ def run_server():
     store.initialize()
     start_worker()
     start_mytube_worker()
-    from services.freechat.worker import start as start_freechat_worker
-    start_freechat_worker()
+    from services.congochat.worker import start as start_congochat_worker
+    start_congochat_worker()
 
     try:
 

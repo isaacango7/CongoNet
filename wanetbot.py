@@ -68,7 +68,7 @@ TLS_CONTEXT = (
 
         cafile=str(
             PKI
-            / "wanetlink-ca.crt"
+            / "congonet-ca.crt"
         )
 
     )

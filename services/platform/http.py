@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit, urlencode
 from . import store as s
 from . import gateway
 
-CLIENTS = {'console.wanet.com': 'Wanet Console', 'mytube.wanet.com': 'MyTube', 'freechat.wanet.com': 'FreeChat'}
+CLIENTS = {'console.wanet.com': 'Wanet Console', 'mytube.wanet.com': 'MyTube', 'congochat.wanet.com': 'CongoChat'}
 HOSTS = {'compte.wanet.com'} | set(CLIENTS)
 COOKIE = '__Host-wanet-device'
 SSO_COOKIE = '__Host-wanet-sso'
@@ -195,13 +195,13 @@ def handle(handler):
                 if not isinstance(state, str) or not isinstance(challenge,str) or not re.fullmatch('[0-9a-f]{64}',state) or not re.fullmatch('[0-9a-f]{64}',challenge):
                     raise s.Problem('Demande de connexion invalide.')
                 audience = data.get('audience', 'console.wanet.com')
-                if not isinstance(audience, str) or audience not in {*CLIENTS, 'freechat.android'}:
+                if not isinstance(audience, str) or audience not in {*CLIENTS, 'congochat.android'}:
                     raise s.Problem('Application non autorisée.', 403)
                 code = s.uid()
                 with s.db(True) as connection:
                     connection.execute('DELETE FROM auth_codes WHERE expires_at <= ?', (s.now(),))
                     connection.execute('INSERT INTO auth_codes VALUES (?,?,?,?,?)', (s.digest(code), session['id'], audience, challenge, s.now()+60))
-                redirect = ('freechat://oauth/callback' if audience == 'freechat.android' else origin(audience) + '/callback')
+                redirect = ('congochat://oauth/callback' if audience == 'congochat.android' else origin(audience) + '/callback')
                 respond(handler, {'redirect':redirect + '?' + urlencode({'code':code,'state':state})})
             elif host == 'console.wanet.com' and path == '/api/projects':
                 respond(handler, {'project_id':s.create_project(user_id,data)}, 201)

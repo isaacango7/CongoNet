@@ -72,7 +72,7 @@ struct BrowserTab: Identifiable, Codable, Equatable {
     func retryNavigation() { navigationError = nil; isLoading = true; activeWebView?.reload() }
     func navigationDidStart() { navigationError = nil; isLoading = true }
     func navigationDidFinish() { isLoading = false; navigationError = nil }
-    func navigationDidFail() { isLoading = false; navigationError = "Impossible de joindre cette page. Vérifie ta connexion au réseau WanetLink, puis réessaie." }
+    func navigationDidFail() { isLoading = false; navigationError = "Impossible de joindre cette page. Vérifie ta connexion au réseau CongoNet, puis réessaie." }
     func newTab(privateMode: Bool = false) { let tab = BrowserTab(isPrivate: privateMode); tabs.append(tab); selectedID = tab.id; address = ""; save() }
     func close(_ id: UUID) { tabs.removeAll { $0.id == id }; if tabs.isEmpty { tabs = [BrowserTab()] }; if !tabs.contains(where: { $0.id == selectedID }) { selectedID = tabs[0].id }; address = selected.url; save() }
     func select(_ tab: BrowserTab) { selectedID = tab.id; address = tab.url; save() }
@@ -141,7 +141,7 @@ struct BrowserView: View {
                                 if showSuggestions { ForEach(suggestions(for: query), id: \.self) { suggestion in Button(suggestion) { model.open(suggestion); showSuggestions = false }.foregroundColor(ink).padding(9) }.frame(maxWidth: .infinity, alignment: .leading).background(panel).cornerRadius(15) }
                             }.frame(width: geometry.size.width * 0.5)
                             HStack(spacing: 14) { Button("⌕  Mode IA") { model.open("https://ai.wanet.com:8444") }.buttonStyle(PlainButtonStyle()).foregroundColor(ink).frame(maxWidth: .infinity).padding(16).background(panel).cornerRadius(28); Button("♧  Navigation privée") { model.newTab(privateMode: true) }.buttonStyle(PlainButtonStyle()).foregroundColor(ink).frame(maxWidth: .infinity).padding(16).background(panel).cornerRadius(28) }.frame(width: geometry.size.width * 0.5)
-                            HStack(spacing: 18) { service("magnifyingglass", "WanetSearch", "wanet.com", Color(red: 0.12, green: 0.82, blue: 0.72)); service("bubble.left.and.bubble.right.fill", "FreeChat", "freechat.wanet.com", Color(red: 0.27, green: 0.88, blue: 0.76)); service("play.rectangle.fill", "MyTube", "mytube.wanet.com", Color(red: 0.96, green: 0.25, blue: 0.27)); service("graduationcap.fill", "Students", "students.wanet.com", Color(red: 0.45, green: 0.72, blue: 0.98)); service("square.grid.3x3.fill", "Plus", "wanet.com", Color(white: 0.88)) }.padding(.vertical, 20).padding(.horizontal, 24).background(panel).cornerRadius(26).frame(width: geometry.size.width * 0.5)
+                            HStack(spacing: 18) { service("magnifyingglass", "WanetSearch", "wanet.com", Color(red: 0.12, green: 0.82, blue: 0.72)); service("bubble.left.and.bubble.right.fill", "CongoChat", "congochat.wanet.com", Color(red: 0.27, green: 0.88, blue: 0.76)); service("play.rectangle.fill", "MyTube", "mytube.wanet.com", Color(red: 0.96, green: 0.25, blue: 0.27)); service("graduationcap.fill", "Students", "students.wanet.com", Color(red: 0.45, green: 0.72, blue: 0.98)); service("square.grid.3x3.fill", "Plus", "wanet.com", Color(white: 0.88)) }.padding(.vertical, 20).padding(.horizontal, 24).background(panel).cornerRadius(26).frame(width: geometry.size.width * 0.5)
                             HStack { Text("Pour vous").font(.system(size: 25, weight: .bold)).foregroundColor(ink); Spacer(); Button("Plus d’actualités  ›") { model.open("wanet.com/search?q=actualités") }.buttonStyle(PlainButtonStyle()).font(.system(size: 14)).foregroundColor(muted).padding(.horizontal, 14).padding(.vertical, 9).background(panel).cornerRadius(22) }.frame(width: geometry.size.width * 0.5)
                             VStack(spacing: 13) { newsCard("Ligue des Nations – L’Espagne renverse la Croatie pour filer en quarts de finale", "Eurosport · 10h", "sportscourt.fill", imageName: "spain-croatia"); newsCard("Actualité | CAN U23 2027 : les Léopards renversent la Mauritanie et se relancent", "africatopsports.com · 6h", "sportscourt.fill", imageName: "can-u23"); newsCard("MyTube lance de nouveaux outils pour les créateurs", "mytube.wanet.com · 12h", "video.fill") }.frame(width: geometry.size.width * 0.5)
                         }.padding(.horizontal, 32).padding(.bottom, 40).frame(width: geometry.size.width)
@@ -192,7 +192,7 @@ struct BrowserView: View {
 
     private func suggestions(for value: String) -> [String] {
         guard !value.isEmpty else { return [] }
-        return (["wanet.com", "freechat.wanet.com", "mytube.wanet.com", "students.wanet.com", "compte.wanet.com"].filter { $0.localizedCaseInsensitiveContains(value) } + [value]).prefix(5).map { $0 }
+        return (["wanet.com", "congochat.wanet.com", "mytube.wanet.com", "students.wanet.com", "compte.wanet.com"].filter { $0.localizedCaseInsensitiveContains(value) } + [value]).prefix(5).map { $0 }
     }
     private func control(_ symbol: String, label: String, action: @escaping () -> Void) -> some View { Button(action: action) { Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundColor(chromeForeground).frame(width: 38, height: 38).contentShape(Rectangle()) }.buttonStyle(PlainButtonStyle()).help(label) }
     private var homeToolbar: some View {

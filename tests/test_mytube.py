@@ -183,7 +183,7 @@ class MyTubeTests(unittest.TestCase):
         self.assertIn('mytube.wanet.com/studio',web.search_page('studio'))
         self.assertNotIn('registry.wanet.com',web.search_page('registry'))
         for path in ('/','/ecosysteme.html','/fonctionnement.html','/developpeurs.html'):
-            self.assertEqual(self.browser.request('wanetlink.com',path)[0],200,path)
+            self.assertEqual(self.browser.request('congonet.com',path)[0],200,path)
 
     def test_channel_playlists_shorts_and_custom_images(self):
         video=self.ready('private');identifier=video['id']

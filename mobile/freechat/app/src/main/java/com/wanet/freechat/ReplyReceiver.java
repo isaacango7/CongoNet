@@ -1,5 +1,0 @@
-package com.wanet.freechat;
-import android.app.*;import android.content.*;import android.os.*;
-public class ReplyReceiver extends BroadcastReceiver {
- public void onReceive(Context c,Intent i){PendingResult pending=goAsync();new Thread(()->{try{if(!Api.restore(c)||!Api.user.equals(i.getStringExtra("user")))return;Local db=new Local(c);String tid=i.getStringExtra("thread");if("reply".equals(i.getAction())){Bundle input=RemoteInput.getResultsFromIntent(i);CharSequence text=input==null?null:input.getCharSequence("reply");if(text!=null&&!text.toString().trim().isEmpty())db.enqueue(tid,text.toString(),null,null,"","");db.read(tid);}else if("read".equals(i.getAction()))db.read(tid);else if("decline".equals(i.getAction()))Api.request("/api/call-state",Api.obj("call_id",i.getStringExtra("call"),"state","declined"));c.getSystemService(NotificationManager.class).cancel((tid==null?i.getStringExtra("call"):tid).hashCode());SyncService.start(c);}catch(Exception ignored){}finally{pending.finish();}},"FreeChat-reply").start();}
-}

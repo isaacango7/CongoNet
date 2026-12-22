@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Installation complète de WanetLink en une commande :
-#   curl -fsSL https://raw.githubusercontent.com/isaacango7/WanetLink/main/install.sh | bash
+# Installation complète de CongoNet en une commande :
+#   curl -fsSL https://raw.githubusercontent.com/isaacango7/CongoNet/main/install.sh | bash
 #
 # Réglages facultatifs (variables d'environnement) :
-#   WANET_DIR   dossier d'installation (défaut : ~/WanetLink)
-#   WANET_PKI   dossier des certificats (défaut : ~/WanetLinkPKI)
+#   WANET_DIR   dossier d'installation (défaut : ~/CongoNet)
+#   WANET_PKI   dossier des certificats (défaut : ~/CongoNetPKI)
 set -euo pipefail
 
-REPO="isaacango7/WanetLink"
+REPO="isaacango7/CongoNet"
 BRANCH="main"
-TARGET="${WANET_DIR:-$HOME/WanetLink}"
+TARGET="${WANET_DIR:-$HOME/CongoNet}"
 PYTHON_PKG="https://www.python.org/ftp/python/3.12.10/python-3.12.10-macos11.pkg"
 
 step() { printf '\n==> %s\n' "$1"; }
@@ -58,7 +58,7 @@ install_python() {
   esac
 }
 
-step "WanetLink → $TARGET"
+step "CongoNet → $TARGET"
 
 # 1. Code source : git si disponible, sinon archive.
 if [ -f "$TARGET/wanet_web.py" ] && [ ! -d "$TARGET/.git" ]; then

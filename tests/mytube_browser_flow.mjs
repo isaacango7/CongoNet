@@ -13,9 +13,9 @@ async function until(fn,label,timeout=15000){const end=Date.now()+timeout;let la
 try{
  let stdout='';services.stdout.on('data',chunk=>stdout+=chunk.toString());services.stderr.on('data',chunk=>process.stderr.write(chunk));
  const config=await until(()=>{const first=stdout.split('\n')[0];if(first.startsWith('{')&&first.endsWith('}'))return JSON.parse(first);},'test server');
- const cert=new X509Certificate(await readFile(join(process.env.WANET_PKI||join(process.env.HOME,'WanetLinkPKI'),'wanet-platform.crt')));
+ const cert=new X509Certificate(await readFile(join(process.env.WANET_PKI||join(process.env.HOME,'CongoNetPKI'),'wanet-platform.crt')));
  const spki=createHash('sha256').update(cert.publicKey.export({type:'spki',format:'der'})).digest('base64');
- chrome=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--no-proxy-server','--remote-debugging-port=0','--user-data-dir='+folder,'--host-resolver-rules=MAP *.wanet.com 127.0.0.1, MAP wanetlink.com 127.0.0.1, MAP *.wanetlink.com 127.0.0.1','--ignore-certificate-errors-spki-list='+spki,'about:blank'],{stdio:['ignore','ignore','pipe']});
+ chrome=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-sync','--no-proxy-server','--remote-debugging-port=0','--user-data-dir='+folder,'--host-resolver-rules=MAP *.wanet.com 127.0.0.1, MAP congonet.com 127.0.0.1, MAP *.congonet.com 127.0.0.1','--ignore-certificate-errors-spki-list='+spki,'about:blank'],{stdio:['ignore','ignore','pipe']});
  let stderr='';chrome.stderr.on('data',chunk=>stderr+=chunk.toString());
  const browserURL=await until(()=>stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/)?.[1],'Chrome');
  const port=new URL(browserURL).port;
@@ -68,12 +68,12 @@ try{
  await call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
  await click('a[href^="/channel?id="]');await waitText('Playlists');await waitText('À propos');
  shot=await call('Page.captureScreenshot',{format:'png'});await writeFile('/tmp/mytube-channel.png',Buffer.from(shot.data,'base64'));
- await call('Page.navigate',{url:`https://wanetlink.com:${config.port}/`});await waitText('Un réseau numérique qui vous appartient.');
- shot=await call('Page.captureScreenshot',{format:'png'});await writeFile('/tmp/wanetlink-home.png',Buffer.from(shot.data,'base64'));
- for(const path of ['/ecosysteme.html','/fonctionnement.html','/developpeurs.html']){await call('Page.navigate',{url:`https://wanetlink.com:${config.port}${path}`});await waitText('Continuez sur le réseau.');}
+ await call('Page.navigate',{url:`https://congonet.com:${config.port}/`});await waitText('Un réseau numérique qui vous appartient.');
+ shot=await call('Page.captureScreenshot',{format:'png'});await writeFile('/tmp/congonet-home.png',Buffer.from(shot.data,'base64'));
+ for(const path of ['/ecosysteme.html','/fonctionnement.html','/developpeurs.html']){await call('Page.navigate',{url:`https://congonet.com:${config.port}${path}`});await waitText('Continuez sur le réseau.');}
  if(exceptions.length)throw new Error('Browser exceptions: '+exceptions.join('; '));
  console.log('PASS: Wanet SSO, channel creation, actual file upload, conversion, public publication, playback, seeking, likes, comments and saved videos.');
- console.log('Screenshots: /tmp/mytube-watch-desktop.png, /tmp/mytube-mobile.png, /tmp/mytube-channel.png, /tmp/wanetlink-home.png');
+ console.log('Screenshots: /tmp/mytube-watch-desktop.png, /tmp/mytube-mobile.png, /tmp/mytube-channel.png, /tmp/congonet-home.png');
 }finally{
  if(ws)ws.close();
  if(chrome){chrome.kill('SIGTERM');await sleep(600);}

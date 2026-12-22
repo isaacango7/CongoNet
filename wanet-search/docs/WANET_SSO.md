@@ -36,7 +36,7 @@ le dépôt ou l’application. Le endpoint JWKS publie uniquement sa partie publ
 ## Sécurité et limites
 
 Le serveur vérifie redirect URI exacte, PKCE, CSRF et session Compte. Le navigateur
-Android garde le flux dans son WebView pour valider la racine WanetLink embarquée;
+Android garde le flux dans son WebView pour valider la racine CongoNet embarquée;
 les jetons sont chiffrés avec AES-GCM et une clé non exportable du Keystore.
 Il n’y a pas encore d’API device account chooser commune aux applications tierces,
 ni rotation sans interruption de la clé de signature, ni écran d’administration

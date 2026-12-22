@@ -23,7 +23,7 @@ reste non fiable et ne reçoit aucun privilège applicatif.
 Android utilise `BrowserNavigationService`; les clients Apple/Windows classent
 les domaines et les requêtes dans leur shell. Les recherches par défaut pointent
 vers `https://wanet.com/search?q=...`. La résolution de domaine est fournie par
-le système et DHCP/DNS WanetLink. Aucun remplacement arbitraire de DNS n’est fait.
+le système et DHCP/DNS CongoNet. Aucun remplacement arbitraire de DNS n’est fait.
 
 ## Persistance et isolation
 

@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Prépare les certificats WanetLink sans jamais écraser un fichier existant.
+"""Prépare les certificats CongoNet sans jamais écraser une clé existante.
 
+- Ancien dossier WanetLinkPKI présent et nouveau dossier absent : l'autorité et
+  la clé OIDC sont reprises (copiées), l'ancien dossier reste intact.
 - Autorité de certification absente : une nouvelle autorité est créée.
-- Certificat serveur absent : il est signé par l'autorité présente.
+- Certificat serveur absent, ou ne couvrant pas tous les domaines : il est
+  (ré)émis par l'autorité présente ; l'ancien est gardé en « .ancien ».
 - Clé de signature OIDC absente : elle est créée.
 
 Les clés privées restent dans le dossier PKI (0600), hors du dépôt.
@@ -20,10 +23,12 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from wanet_config import PKI
 
-CA_KEY, CA_CERT = PKI / 'wanetlink-ca.key', PKI / 'wanetlink-ca.crt'
+CA_KEY, CA_CERT = PKI / 'congonet-ca.key', PKI / 'congonet-ca.crt'
 SERVER_KEY, SERVER_CERT = PKI / 'wanet-platform.key', PKI / 'wanet-platform.crt'
 OIDC_KEY = Path(os.environ.get('WANET_OIDC_KEY', str(PKI / 'wanet-oidc-signing.pem')))
-DOMAINS = ['wanet.com', '*.wanet.com', 'wanetlink.com', '*.wanetlink.com']
+# Les anciens noms restent couverts : ils redirigent vers les nouveaux.
+DOMAINS = ['wanet.com', '*.wanet.com', 'congonet.com', '*.congonet.com', 'wanetlink.com', '*.wanetlink.com']
+LEGACY = PKI.parent / 'WanetLinkPKI'
 
 
 def write(path, data, private=False):
@@ -40,8 +45,8 @@ def pem_key(key):
 def create_ca():
     key = rsa.generate_private_key(public_exponent=65537, key_size=4096)
     name = x509.Name([x509.NameAttribute(NameOID.COUNTRY_NAME, 'CD'),
-                      x509.NameAttribute(NameOID.ORGANIZATION_NAME, 'WanetLink'),
-                      x509.NameAttribute(NameOID.COMMON_NAME, 'WanetLink Root CA')])
+                      x509.NameAttribute(NameOID.ORGANIZATION_NAME, 'CongoNet'),
+                      x509.NameAttribute(NameOID.COMMON_NAME, 'CongoNet Root CA')])
     now = datetime.now(timezone.utc)
     certificate = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
         .public_key(key.public_key()).serial_number(x509.random_serial_number())
@@ -79,17 +84,43 @@ def create_server(ca_key, ca_certificate):
     write(SERVER_CERT, certificate.public_bytes(serialization.Encoding.PEM))
 
 
+def adopt_legacy():
+    """Reprend l'autorité de l'ancien réseau pour que les applications installées restent valides."""
+    if CA_CERT.exists() or not (LEGACY / 'wanetlink-ca.crt').exists() or not (LEGACY / 'wanetlink-ca.key').exists():
+        return
+    write(CA_KEY, (LEGACY / 'wanetlink-ca.key').read_bytes(), private=True)
+    write(CA_CERT, (LEGACY / 'wanetlink-ca.crt').read_bytes())
+    old_oidc = LEGACY / 'wanet-oidc-signing.pem'
+    if old_oidc.exists() and not OIDC_KEY.exists():
+        write(OIDC_KEY, old_oidc.read_bytes(), private=True)
+    print(f'Autorité reprise de {LEGACY} (dossier d’origine conservé).')
+
+
+def covers_all_domains():
+    certificate = x509.load_pem_x509_certificate(SERVER_CERT.read_bytes())
+    try:
+        names = certificate.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
+    except x509.ExtensionNotFound:
+        return False
+    return set(DOMAINS) <= set(names)
+
+
 def main():
     PKI.mkdir(parents=True, exist_ok=True, mode=0o700)
     new_ca = False
+    adopt_legacy()
     if SERVER_KEY.exists() != SERVER_CERT.exists():
         raise SystemExit(f'Certificat serveur incomplet dans {PKI} : conserver ou retirer la paire .key/.crt.')
+    if SERVER_CERT.exists() and not covers_all_domains() and CA_CERT.exists() and CA_KEY.exists():
+        SERVER_KEY.replace(SERVER_KEY.with_suffix('.key.ancien'))
+        SERVER_CERT.replace(SERVER_CERT.with_suffix('.crt.ancien'))
+        print('Certificat serveur réémis pour couvrir les domaines CongoNet.')
     if not SERVER_CERT.exists():
         if CA_CERT.exists() and CA_KEY.exists():
             ca_key = serialization.load_pem_private_key(CA_KEY.read_bytes(), password=None)
             ca_certificate = x509.load_pem_x509_certificate(CA_CERT.read_bytes())
         elif CA_CERT.exists() or CA_KEY.exists():
-            raise SystemExit(f'Autorité incomplète dans {PKI} : il faut wanetlink-ca.crt et wanetlink-ca.key.')
+            raise SystemExit(f'Autorité incomplète dans {PKI} : il faut congonet-ca.crt et congonet-ca.key.')
         else:
             ca_key, ca_certificate = create_ca()
             new_ca = True
@@ -105,8 +136,8 @@ def main():
     if new_ca:
         print('')
         print('ATTENTION : cette autorité est nouvelle. Les applications déjà compilées')
-        print('(FreeChat, Wanet Search) font confiance à l’autorité du serveur d’origine.')
-        print('Pour les réutiliser telles quelles, copier le dossier WanetLinkPKI du serveur')
+        print('(CongoChat, Wanet Search) font confiance à l’autorité du serveur d’origine.')
+        print('Pour les réutiliser telles quelles, copier le dossier CongoNetPKI du serveur')
         print('d’origine vers cette machine, puis relancer : ./wanet restart')
 
 

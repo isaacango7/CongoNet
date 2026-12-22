@@ -9,9 +9,9 @@
 
 ## À valider sur appareils et serveur
 
-- Navigation réelle sur téléphone Android connecté au DNS WanetLink.
+- Navigation réelle sur téléphone Android connecté au DNS CongoNet.
 - Certificat serveur actuellement présenté : vérifier Subject Alternative Name,
-  chaîne, date et nom DNS sur `wanet.com`, `chat.wanet.com` et `freechat.wanet.com`;
+  chaîne, date et nom DNS sur `wanet.com`, `chat.wanet.com` et `congochat.wanet.com`;
   le certificat plateforme inspecté par fichier n’a pas
   permis de confirmer le SAN.
 - Rejet runtime d’un certificat autosigné, expiré et émis pour un autre domaine.
@@ -20,4 +20,4 @@
 - Parité visuelle dans Android clair/sombre et tailles d’écran.
 
 Le build local confirme la compilation et les tests de résolution d’adresse; il
-ne constitue pas une validation réseau/TLS sur le routeur WanetLink.
+ne constitue pas une validation réseau/TLS sur le routeur CongoNet.

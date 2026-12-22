@@ -149,19 +149,19 @@ SYSTEM_SERVICES = [
 
     {
         "domain":
-            "wanetlink.com",
+            "congonet.com",
 
         "name":
-            "WanetLink",
+            "CongoNet",
 
         "description":
-            "Site officiel du projet et de l'infrastructure WanetLink.",
+            "Site officiel du projet et de l'infrastructure CongoNet.",
 
         "type":
             "website",
 
         "category":
-            "WanetLink",
+            "CongoNet",
 
         "scheme":
             "https",

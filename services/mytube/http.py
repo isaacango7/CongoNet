@@ -122,7 +122,7 @@ def handle(handler):
                 s.current(dev);send(handler,t.preferences(user_id))
             elif re.fullmatch('/(media|thumb)/'+ID,path):stream(handler,path.rsplit('/',1)[1],user_id,path.startswith('/thumb/'))
             elif path in ('/','/watch','/studio','/upload','/channel','/shorts','/playlist'):
-                page=(ASSETS/'index.html').read_text();title='MyTube — Vos vidéos, votre réseau';description='Découvrez les vidéos et les créateurs du réseau WanetLink.';seo=''
+                page=(ASSETS/'index.html').read_text();title='MyTube — Vos vidéos, votre réseau';description='Découvrez les vidéos et les créateurs du réseau CongoNet.';seo=''
                 if path=='/watch' or path=='/shorts' and query.get('v'):
                     video=t.detail(query.get('v',[''])[0],user_id)
                     title=video['title']+' — MyTube';description=video['description'] or 'Une vidéo de '+video['channel_name']

@@ -53,7 +53,7 @@ def get_local_ip():
     raise SystemExit(
         f"IP locale introuvable sur {WANET_INTERFACE}. "
         "Définir WANET_IP avec l’adresse du serveur ou WANET_INTERFACE avec "
-        "l’interface réseau WanetLink."
+        "l’interface réseau CongoNet."
     )
 
 
@@ -86,6 +86,8 @@ def refresh_local_ip():
 
 LOCAL_ZONES = (
     "wanet.com",
+    "congonet.com",
+    # Ancien nom : résolu pour rediriger vers congonet.com.
     "wanetlink.com"
 )
 
@@ -112,8 +114,8 @@ print(f"Serveur local : {WANET_IP}")
 print("")
 print(f"wanet.com           -> {WANET_IP}")
 print(f"*.wanet.com         -> {WANET_IP}")
-print(f"wanetlink.com       -> {WANET_IP}")
-print(f"*.wanetlink.com     -> {WANET_IP}")
+print(f"congonet.com       -> {WANET_IP}")
+print(f"*.congonet.com     -> {WANET_IP}")
 print("")
 print("DNS actif sur UDP :53")
 print("")
