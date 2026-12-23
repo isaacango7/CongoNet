@@ -1,0 +1,207 @@
+"""Remise des certificats CongoNet d'un serveur à un autre, sans rien publier.
+
+Le serveur d'origine garde un code (dossier PKI, 0600). Une nouvelle machine
+qui présente ce code reçoit les certificats, scellés par lui :
+- par le réseau local, directement du serveur d'origine (https, chemin
+  TRANSFER_PATH) ;
+- ou par un fichier CongoNet-PKI.enc copié à la main (clé USB, AirDrop).
+
+Chiffrement AES-256-GCM, clé dérivée du code par scrypt. Ni le code ni le
+fichier scellé ne vont dans le dépôt.
+"""
+import base64
+from datetime import datetime, timezone
+import hashlib
+import hmac
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import ssl
+import zlib
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
+
+from wanet_config import PKI
+
+TRANSFER_PATH = '/.well-known/congonet-pki'
+BUNDLE_NAME = 'CongoNet-PKI.enc'
+MAGIC = b'CONGONET-PKI-1\n'
+SALT_SIZE, NONCE_SIZE = 16, 12
+# Sans I, L, O, U, 0 ni 1 : aucun caractère ne se confond à la lecture.
+ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ23456789'
+CODE_LENGTH = 20  # 30^20, soit environ 98 bits
+PRIVATE = {'congonet-ca.key', 'wanet-platform.key', 'wanet-oidc-signing.pem'}
+
+
+class WrongCode(Exception):
+    """Le code n'ouvre pas les certificats (ou le serveur d'origine le refuse)."""
+
+
+class Unavailable(Exception):
+    """Les certificats ne peuvent pas être obtenus ; le message dit pourquoi."""
+
+
+def paths():
+    """Nom transporté -> emplacement sur cette machine (mêmes règles que setup_pki)."""
+    oidc = Path(os.environ.get('WANET_OIDC_KEY', str(PKI / 'wanet-oidc-signing.pem')))
+    return {
+        'congonet-ca.crt': PKI / 'congonet-ca.crt',
+        'congonet-ca.key': PKI / 'congonet-ca.key',
+        'wanet-platform.crt': PKI / 'wanet-platform.crt',
+        'wanet-platform.key': PKI / 'wanet-platform.key',
+        'wanet-oidc-signing.pem': oidc,
+    }
+
+
+def code_file():
+    return PKI / 'code-installation.txt'
+
+
+def normalize(code):
+    return re.sub(r'[^A-Z0-9]', '', code.upper())
+
+
+def pretty(code):
+    code = normalize(code)
+    return '-'.join(code[index:index + 5] for index in range(0, len(code), 5))
+
+
+def read_code():
+    try:
+        return normalize(code_file().read_text())
+    except OSError:
+        return ''
+
+
+def ensure_code():
+    """Rend le code de ce serveur ; le crée une seule fois."""
+    code = read_code()
+    if code:
+        if len(code) < CODE_LENGTH:
+            raise Unavailable(f'code trop court dans {code_file()} : retirer ce fichier pour qu’un nouveau soit créé.')
+        return code
+    code = ''.join(secrets.choice(ALPHABET) for _ in range(CODE_LENGTH))
+    fd = os.open(code_file(), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    with os.fdopen(fd, 'w') as stream:
+        stream.write(pretty(code) + '\n')
+    return code
+
+
+def transfer_token(code):
+    """Preuve du code présentée au serveur d'origine, sans le révéler."""
+    return hmac.new(b'congonet-pki-transfer-1', normalize(code).encode(), hashlib.sha256).hexdigest()
+
+
+def _key(code, salt):
+    return Scrypt(salt=salt, length=32, n=2 ** 15, r=8, p=1).derive(normalize(code).encode())
+
+
+def seal(files, code):
+    payload = zlib.compress(json.dumps({
+        'version': 1,
+        'created': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+        'files': {name: base64.b64encode(data).decode() for name, data in files.items()},
+    }).encode(), 9)
+    salt, nonce = secrets.token_bytes(SALT_SIZE), secrets.token_bytes(NONCE_SIZE)
+    return MAGIC + salt + nonce + AESGCM(_key(code, salt)).encrypt(nonce, payload, MAGIC)
+
+
+def unseal(blob, code):
+    """Rend {nom: contenu}. WrongCode si le code est faux ou le contenu altéré."""
+    if not blob.startswith(MAGIC) or len(blob) < len(MAGIC) + SALT_SIZE + NONCE_SIZE + 16:
+        raise Unavailable('certificats reçus illisibles.')
+    body = blob[len(MAGIC):]
+    salt, nonce, sealed = body[:SALT_SIZE], body[SALT_SIZE:SALT_SIZE + NONCE_SIZE], body[SALT_SIZE + NONCE_SIZE:]
+    try:
+        payload = AESGCM(_key(code, salt)).decrypt(nonce, sealed, MAGIC)
+    except InvalidTag:
+        raise WrongCode('code des certificats incorrect.') from None
+    try:
+        files = {name: base64.b64decode(data) for name, data in json.loads(zlib.decompress(payload))['files'].items()}
+    except (ValueError, KeyError, zlib.error):
+        raise Unavailable('certificats reçus illisibles.') from None
+    if set(files) != set(paths()):
+        raise Unavailable('contenu inattendu dans les certificats reçus.')
+    return files
+
+
+def local_files():
+    """Les certificats de ce serveur, ou None s'il en manque un."""
+    try:
+        return {name: path.read_bytes() for name, path in paths().items()}
+    except OSError:
+        return None
+
+
+def sealed_for(authorization):
+    """Côté serveur d'origine : les certificats scellés si la preuve du code est bonne, sinon None."""
+    code = read_code()
+    if len(code) < CODE_LENGTH:
+        return None
+    expected = 'Bearer ' + transfer_token(code)
+    if not hmac.compare_digest((authorization or '').strip().encode(), expected.encode()):
+        return None
+    files = local_files()
+    return seal(files, code) if files else None
+
+
+def fetch(address, code, timeout=20):
+    """Côté nouvelle machine : demande les certificats scellés au serveur d'origine."""
+    host, _, port = address.strip().partition(':')
+    # Le certificat du serveur n'est pas vérifié ici : cette machine ne connaît
+    # pas encore son autorité. Le contenu est scellé par le code (AES-GCM), un
+    # intermédiaire ne peut ni le lire ni le remplacer.
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    try:
+        connection = http.client.HTTPSConnection(host, int(port or 443), context=context, timeout=timeout)
+        connection.request('GET', TRANSFER_PATH, headers={'Authorization': 'Bearer ' + transfer_token(code)})
+        response = connection.getresponse()
+        body = response.read(1 << 20)
+        connection.close()
+    except (OSError, ValueError, http.client.HTTPException) as error:
+        raise Unavailable(f'serveur d’origine injoignable à {address} ({error}). Le démarrer (./wanet start) '
+                          'et relier les deux machines au même réseau.') from None
+    if response.status == 404:
+        raise WrongCode('le serveur d’origine refuse ce code. S’il est juste, mettre ce serveur à jour : '
+                        './wanet update puis ./wanet restart.')
+    if response.status != 200:
+        raise Unavailable(f'réponse inattendue du serveur d’origine : {response.status}.')
+    return body
+
+
+def find_bundle():
+    """Fichier scellé copié à la main sur cette machine, s'il y en a un."""
+    named = os.environ.get('WANET_PKI_BUNDLE')
+    if named:
+        return Path(named) if Path(named).is_file() else None
+    home = Path.home()
+    for folder in (home, home / 'Downloads', home / 'Téléchargements', home / 'Desktop', home / 'Bureau'):
+        if (folder / BUNDLE_NAME).is_file():
+            return folder / BUNDLE_NAME
+    return None
+
+
+def has_certificates():
+    if any(path.exists() for path in paths().values()):
+        return True
+    # Ancien dossier que setup_pki reprend de lui-même.
+    return (PKI.parent / 'WanetLinkPKI' / 'wanetlink-ca.crt').exists()
+
+
+def install(files):
+    """Écrit les certificats reçus. Création exclusive : rien n'est jamais écrasé."""
+    if has_certificates():
+        raise Unavailable(f'des certificats existent déjà dans {PKI} : ils sont conservés.')
+    PKI.mkdir(parents=True, exist_ok=True, mode=0o700)
+    for name, path in paths().items():
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600 if name in PRIVATE else 0o644)
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(files[name])

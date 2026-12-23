@@ -137,8 +137,9 @@ def main():
         print('')
         print('ATTENTION : cette autorité est nouvelle. Les applications déjà compilées')
         print('(CongoChat, Wanet Search) font confiance à l’autorité du serveur d’origine.')
-        print('Pour les réutiliser telles quelles, copier le dossier CongoNetPKI du serveur')
-        print('d’origine vers cette machine, puis relancer : ./wanet restart')
+        print('Pour reprendre ses certificats : sur le serveur d’origine, « ./wanet code »')
+        print('affiche la commande d’installation avec son code. Ici, renommer d’abord')
+        print(f'le dossier {PKI}, puis lancer cette commande.')
 
 
 if __name__ == '__main__':

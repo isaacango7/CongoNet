@@ -1675,8 +1675,20 @@ class Handler(
     do_OPTIONS = do_POST
     do_HEAD = do_POST
 
+    def pki_transfer(self):
+        """Remet les certificats, scellés, à une nouvelle machine qui présente le code de ./wanet code."""
+        if self.path.split('?', 1)[0] != '/.well-known/congonet-pki':
+            return False
+        import wanet_pki
+        sealed = wanet_pki.sealed_for(self.headers.get('Authorization'))
+        if sealed is None:
+            self.send_error(404)
+        else:
+            self.send_bytes(sealed, 'application/octet-stream')
+        return True
+
     def do_GET(self):
-        if self.platform_request():
+        if self.pki_transfer() or self.platform_request():
             return
 
         host = (

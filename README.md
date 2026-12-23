@@ -18,17 +18,29 @@ dans `~/CongoNetPKI`. macOS et Linux. Autre dossier : préfixer `bash` par
 
 **Certificats.** Les applications déjà compilées (CongoChat, Wanet Search) font
 confiance à l'autorité de certification du serveur d'origine. Pour qu'elles
-fonctionnent avec un nouveau serveur, copier le dossier `~/CongoNetPKI` du
-serveur d'origine vers la nouvelle machine **avant** d'installer :
+fonctionnent avec un nouveau serveur sans aucun réglage, celui-ci reprend les
+certificats du serveur d'origine pendant l'installation. Sur le serveur
+d'origine, démarré :
 
 ```sh
-scp -r ~/CongoNetPKI utilisateur@adresse-nouvelle-machine:~/
+./wanet code
 ```
 
-Sans cette copie, l'installation crée une nouvelle autorité : les sites
+affiche la commande complète à taper sur la nouvelle machine, de la forme
+`curl … | WANET_PKI_FROM=adresse WANET_PKI_CODE=XXXXX-XXXXX-XXXXX-XXXXX bash`.
+Les deux machines doivent être sur le même réseau : la nouvelle demande les
+certificats à l'ancienne, qui les lui remet scellés par le code (AES-256-GCM,
+scrypt). Rien ne passe par GitHub ; le code reste dans
+`~/CongoNetPKI/code-installation.txt` et ouvre les clés privées du réseau, donc
+ne le donner à personne d'autre.
+
+Machines sur des réseaux différents : `.venv/bin/python scripts/pki_bundle.py export`
+écrit `~/CongoNet-PKI.enc` ; le copier (clé USB, AirDrop) dans le dossier
+personnel de la nouvelle machine, puis y lancer la même commande.
+
+Sans adresse ni code, l'installation crée une nouvelle autorité : les sites
 fonctionnent dans un navigateur ordinaire une fois ce nouveau certificat
 installé, mais les applications doivent être recompilées avec lui.
-Les clés privées ne sont jamais dans le dépôt.
 
 ## Démarrer
 

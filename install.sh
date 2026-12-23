@@ -5,6 +5,11 @@
 # Réglages facultatifs (variables d'environnement) :
 #   WANET_DIR   dossier d'installation (défaut : ~/CongoNet)
 #   WANET_PKI   dossier des certificats (défaut : ~/CongoNetPKI)
+#   WANET_PKI_FROM, WANET_PKI_CODE   adresse et code du serveur d'origine, pour
+#               reprendre ses certificats : les applications déjà installées
+#               fonctionnent alors sans autre réglage. Sur le serveur d'origine,
+#               « ./wanet code » affiche la commande complète. Sans eux : de
+#               nouveaux certificats sont créés.
 set -euo pipefail
 
 REPO="isaacango7/CongoNet"
@@ -58,6 +63,32 @@ install_python() {
   esac
 }
 
+# Reprend les certificats du serveur d'origine quand c'est demandé (adresse,
+# code ou fichier CongoNet-PKI.enc copié) et que cette machine n'en a pas
+# encore. Un échec arrête l'installation : créer d'autres certificats à la
+# place rendrait muettes les applications déjà installées.
+import_pki() {
+  .venv/bin/python scripts/pki_bundle.py import --check || return 0
+  local code="${WANET_PKI_CODE:-}" tries=0 status
+  while :; do
+    if [ -z "$code" ]; then
+      { : </dev/tty; } 2>/dev/null || fail "code des certificats absent. Sur le serveur d'origine, « ./wanet code » affiche la commande complète."
+      printf 'Code des certificats du serveur d’origine (Entrée pour créer de nouveaux certificats) : ' >/dev/tty
+      IFS= read -r code </dev/tty || code=""
+      [ -n "$code" ] || return 0
+    fi
+    status=0
+    WANET_PKI_CODE="$code" .venv/bin/python scripts/pki_bundle.py import || status=$?
+    [ "$status" = 0 ] && return 0
+    [ "$status" = 2 ] || fail "les certificats du serveur d'origine n'ont pas été repris. Corriger puis relancer la même commande."
+    tries=$((tries + 1))
+    if [ "$tries" -ge 3 ] || ! { : </dev/tty; } 2>/dev/null; then
+      fail "code des certificats refusé. Sur le serveur d'origine, « ./wanet code » affiche la bonne commande ; la relancer ici."
+    fi
+    code=""
+  done
+}
+
 step "CongoNet → $TARGET"
 
 # 1. Code source : git si disponible, sinon archive.
@@ -96,6 +127,7 @@ echo "Installées dans $TARGET/.venv"
 
 # 4. Certificats et clé de connexion (jamais écrasés s'ils existent).
 step "Certificats"
+import_pki
 .venv/bin/python scripts/setup_pki.py
 
 chmod +x wanet scripts/*.sh 2>/dev/null || true

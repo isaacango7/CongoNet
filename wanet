@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # CongoNet : démarrer, arrêter et surveiller les services du réseau.
-#   ./wanet start | stop | restart | status | logs [service] | info | trust | update
+#   ./wanet start | stop | restart | status | logs [service] | info | trust | update | code
 set -u
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -209,6 +209,13 @@ case "${1:-}" in
     sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$PKI_DIR/congonet-ca.crt" \
       && echo "Ce Mac résout wanet.com localement et fait confiance au certificat CongoNet."
     ;;
+  code)
+    # Commande à taper sur une autre machine pour y installer CongoNet avec
+    # les certificats de ce serveur, remis directement par le réseau local.
+    require_install
+    "$PY" -B scripts/pki_bundle.py command "$(lan_ip)" "${WANET_WEB_PORT:-443}" || exit 1
+    pid_of web >/dev/null || echo "Ce serveur est arrêté pour l'instant : le démarrer avec ./wanet start avant d'installer l'autre machine."
+    ;;
   update)
     require_install
     git pull --ff-only || exit 1
@@ -226,6 +233,7 @@ CongoNet
   ./wanet info      adresse du serveur, réglages des appareils, liste des sites
   ./wanet trust     macOS : naviguer sur wanet.com depuis ce serveur
   ./wanet update    récupérer la dernière version depuis GitHub
+  ./wanet code      commande pour installer ce serveur à l'identique sur une autre machine
 TEXT
     ;;
 esac
