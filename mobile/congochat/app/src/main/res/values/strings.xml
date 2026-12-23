@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_nom">CongoChat</string>
+
+    <!-- Écran affiché quand le serveur est injoignable -->
+    <string name="erreur_titre">Connexion au réseau CongoNet impossible</string>
+    <string name="erreur_texte">Vérifiez que votre téléphone est connecté au Wi-Fi CongoNet, puis réessayez.</string>
+    <string name="erreur_certificat">Le certificat du serveur n\'est pas reconnu.</string>
+    <string name="reessayer">Réessayer</string>
+
+    <!-- Catégories de notifications (réglages Android) -->
+    <string name="canal_connexion">Connexion à CongoNet</string>
+    <string name="canal_messages">Messages</string>
+    <string name="canal_appels">Appels entrants</string>
+    <string name="canal_appel_en_cours">Appel en cours</string>
+    <string name="canal_telechargements">Téléchargements</string>
+
+    <!-- Notification permanente du service d\'écoute -->
+    <string name="etat_connexion">Connexion au réseau CongoNet…</string>
+    <string name="etat_connecte">Connecté au réseau CongoNet</string>
+    <string name="etat_attente">En attente du réseau CongoNet…</string>
+
+    <!-- Notifications de messages -->
+    <string name="vous">Vous</string>
+    <string name="groupe_sans_nom">Groupe</string>
+    <string name="action_repondre">Répondre</string>
+    <string name="action_lu">Marquer comme lu</string>
+    <string name="action_refuser">Refuser</string>
+    <string name="reponse_invite">Votre message</string>
+    <string name="reponse_echec">Réponse non envoyée. Touchez pour ouvrir la discussion.</string>
+    <string name="apercu_photo">📷 Photo</string>
+    <string name="apercu_video">🎥 Vidéo</string>
+    <string name="apercu_vocal">🎤 Message vocal</string>
+    <string name="apercu_audio">🎵 Audio</string>
+    <string name="apercu_fichier">Fichier</string>
+    <string name="apercu_message">Nouveau message</string>
+
+    <!-- Appels -->
+    <string name="appel_audio_entrant">Appel audio entrant</string>
+    <string name="appel_video_entrant">Appel vidéo entrant</string>
+    <string name="appel_en_cours">Appel en cours</string>
+    <string name="appel_video_en_cours">Appel vidéo en cours</string>
+    <string name="appel_revenir">Touchez pour revenir à l\'appel</string>
+
+    <!-- Téléchargements -->
+    <string name="telechargement_debut">Téléchargement de %1$s…</string>
+    <string name="telechargement_en_cours">Téléchargement en cours…</string>
+    <string name="telechargement_echec">Téléchargement impossible</string>
+    <string name="telechargement_non_pris_en_charge">Ce téléchargement n\'est pas pris en charge.</string>
+    <string name="telecharge">Téléchargé</string>
+    <string name="telecharge_nom">Téléchargé : %1$s</string>
+    <string name="ouvrir_avec">Ouvrir avec</string>
+
+    <!-- Fichiers, partage et liens -->
+    <string name="choisir_fichier">Joindre un fichier</string>
+    <string name="fichiers_indisponibles">Aucune application pour choisir un fichier.</string>
+    <string name="partage_illisible">Ce contenu ne peut pas être partagé dans CongoChat.</string>
+    <string name="lien_sans_application">Aucune application pour ouvrir ce lien.</string>
+</resources>

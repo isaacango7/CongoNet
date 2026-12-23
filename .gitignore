@@ -24,3 +24,7 @@ data/
 **/build/
 **/local.properties
 *.iml
+
+# Produits intermédiaires des applications
+dist/*.app/
+dist/.*-build/

@@ -2,7 +2,7 @@
 const isConsole = location.hostname === 'console.wanet.com';
 const app = document.getElementById('app');
 const query = new URLSearchParams(location.search);
-const clientLabel = ['congochat.android','congochat.wanet.com'].includes(query.get('audience')) ? 'CongoChat' : query.get('audience') === 'mytube.wanet.com' ? 'MyTube' : 'Wanet Console';
+const clientLabel = query.get('audience') === 'congochat.wanet.com' ? 'CongoChat' : query.get('audience') === 'mytube.wanet.com' ? 'MyTube' : 'Wanet Console';
 const authorize = !isConsole && location.pathname === '/authorize';
 let state = {}, projects = [], organizations = [], tab = 'overview', selected = null, authMode = 'login', adding = false, wizardStep = 0, registration = {};
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

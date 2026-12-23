@@ -1,3 +1,16 @@
 package com.wanet.congochat;
-import android.content.*;
-public class BootReceiver extends BroadcastReceiver {public void onReceive(Context c,Intent i){if(Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())&&Api.restore(c))try{SyncService.start(c);}catch(RuntimeException ignored){}}}
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+
+/** Relance l'écoute des messages après le démarrage du téléphone ou une mise à jour, si une session existe. */
+public class BootReceiver extends BroadcastReceiver {
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        String action = intent.getAction();
+        if (Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+            SyncService.start(context);
+        }
+    }
+}

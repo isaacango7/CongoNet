@@ -17,6 +17,7 @@ class SocialTests(unittest.TestCase):
     setUp=fixture.CongoChatTests.setUp
     request=fixture.CongoChatTests.request
     account=fixture.CongoChatTests.account
+    login=fixture.CongoChatTests.login
     thread=fixture.CongoChatTests.thread
 
     def post(self,body='Bonjour le fil',client='post-test-client-0001'):

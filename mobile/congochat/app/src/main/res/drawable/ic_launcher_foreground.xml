@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Premier plan de l'icône : la bulle blanche et l'étoile jaune de sites/chat/favicon.svg (déjà dans la zone sûre). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M43,30H65A13,13 0,0 1,78 43V57A13,13 0,0 1,65 70H46L36,80V67.8A13,13 0,0 1,30 57V43A13,13 0,0 1,43 30Z" />
+    <path
+        android:fillColor="#FFC21A"
+        android:pathData="M54,39L56.59,46.44L64.46,46.6L58.18,51.36L60.47,58.9L54,54.4L47.53,58.9L49.82,51.36L43.54,46.6L51.41,46.44Z" />
+</vector>

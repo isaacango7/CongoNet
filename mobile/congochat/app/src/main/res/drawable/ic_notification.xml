@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icône monochrome des notifications : la bulle de CongoChat, l'étoile en réserve. Android la teinte lui-même. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="56"
+    android:viewportHeight="56">
+    <group
+        android:translateX="-26"
+        android:translateY="-27">
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M43,30H65A13,13 0,0 1,78 43V57A13,13 0,0 1,65 70H46L36,80V67.8A13,13 0,0 1,30 57V43A13,13 0,0 1,43 30ZM54,39L56.59,46.44L64.46,46.6L58.18,51.36L60.47,58.9L54,54.4L47.53,58.9L49.82,51.36L43.54,46.6L51.41,46.44Z" />
+    </group>
+</vector>

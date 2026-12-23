@@ -70,11 +70,10 @@ def backup(destination=None):
     with closing(sqlite3.connect(registry.DATABASE)) as source, closing(sqlite3.connect(target)) as out:
         source.backup(out)
         out.execute('PRAGMA journal_mode=DELETE')
-        # CongoChat is a delivery queue, not a cloud history backup. Never retain
-        # temporary message payloads or mobile bearer sessions in daily snapshots.
+        # Les discussions CongoChat sont conservées ; les sessions, les statuts
+        # éphémères et la signalisation d'appel ne vont jamais dans une sauvegarde.
         if out.execute("SELECT 1 FROM sqlite_master WHERE name='congochat_messages'").fetchone():
             out.execute('PRAGMA secure_delete=ON')
-            out.execute("UPDATE congochat_messages SET body='',media_path=''")
             out.execute('DELETE FROM congochat_statuses')
             out.execute('DELETE FROM congochat_status_views') if out.execute("SELECT 1 FROM sqlite_master WHERE name='congochat_status_views'").fetchone() else None
             out.execute('DELETE FROM congochat_tokens')

@@ -195,13 +195,13 @@ def handle(handler):
                 if not isinstance(state, str) or not isinstance(challenge,str) or not re.fullmatch('[0-9a-f]{64}',state) or not re.fullmatch('[0-9a-f]{64}',challenge):
                     raise s.Problem('Demande de connexion invalide.')
                 audience = data.get('audience', 'console.wanet.com')
-                if not isinstance(audience, str) or audience not in {*CLIENTS, 'congochat.android'}:
+                if not isinstance(audience, str) or audience not in CLIENTS:
                     raise s.Problem('Application non autorisée.', 403)
                 code = s.uid()
                 with s.db(True) as connection:
                     connection.execute('DELETE FROM auth_codes WHERE expires_at <= ?', (s.now(),))
                     connection.execute('INSERT INTO auth_codes VALUES (?,?,?,?,?)', (s.digest(code), session['id'], audience, challenge, s.now()+60))
-                redirect = ('congochat://oauth/callback' if audience == 'congochat.android' else origin(audience) + '/callback')
+                redirect = origin(audience) + '/callback'
                 respond(handler, {'redirect':redirect + '?' + urlencode({'code':code,'state':state})})
             elif host == 'console.wanet.com' and path == '/api/projects':
                 respond(handler, {'project_id':s.create_project(user_id,data)}, 201)

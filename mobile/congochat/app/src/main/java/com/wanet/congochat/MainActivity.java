@@ -1,106 +1,1117 @@
 package com.wanet.congochat;
-import android.Manifest;import android.app.*;import android.content.*;import android.content.pm.PackageManager;import android.graphics.*;import android.graphics.drawable.GradientDrawable;import android.media.*;import android.net.Uri;import android.os.*;import android.provider.OpenableColumns;import android.text.*;import android.view.*;import android.webkit.*;import android.widget.*;
-import org.json.*;import java.io.*;import java.text.SimpleDateFormat;import java.util.*;import java.util.concurrent.*;
 
+import android.Manifest;
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.Insets;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.Uri;
+import android.net.http.SslError;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Parcelable;
+import android.provider.MediaStore;
+import android.util.Log;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.webkit.CookieManager;
+import android.webkit.GeolocationPermissions;
+import android.webkit.MimeTypeMap;
+import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ServiceWorkerClient;
+import android.webkit.ServiceWorkerController;
+import android.webkit.SslErrorHandler;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/**
+ * Coquille de CongoChat : un WebView plein écran sur https://congochat.wanet.com/ et rien d'autre à l'écran.
+ * L'interface est entièrement web ; le natif apporte ce qu'une page ne peut pas faire seule
+ * (notifications en arrière-plan, partage depuis d'autres applications, téléchargements, appels en arrière-plan).
+ *
+ * Web → natif : window.CongoChatNative (voir Bridge).
+ * Natif → web : uniquement par le fragment de l'adresse (#t=<discussion>, #call=<appel>[&accept=1], #share)
+ *               et window.CongoChat.back() pour le bouton Retour.
+ */
 public class MainActivity extends Activity {
- FeedController feed;
- final java.util.ArrayDeque<JSONObject> attachmentDrafts=new java.util.ArrayDeque<>();boolean previewOpen;VoiceDraft voiceDraft;LinearLayout voicePanel;String renderedMessages="";final java.util.Map<String,LinearLayout> transferWidgets=new java.util.HashMap<>();final Handler transferUi=new Handler(Looper.getMainLooper());
- final Runnable transferTick=new Runnable(){public void run(){updateTransfers();if(feed!=null&&tab.equals("Actus")&&thread.isEmpty())feed.tick();transferUi.postDelayed(this,200);}};
- int GREEN,INK,MUTED,BG,SURFACE,SOFT,OUTGOING,INCOMING;
- LinearLayout root,content,header,chatList;TextView network,subtitle;EditText input;ScrollView chatScroll;Local db;String thread="",tab="Discussions",filter="",reply=null,activeCall="";boolean attached=false,archived=false,onlyStar=false;long lastTyping=0;Dialog authDialog;String authVerifier,authState;final ExecutorService io=Executors.newSingleThreadExecutor();final Handler ui=new Handler(Looper.getMainLooper());
- final BroadcastReceiver updates=new BroadcastReceiver(){public void onReceive(Context c,Intent i){if(db==null)return;if(network!=null)network.setText(SyncService.state);if(!thread.isEmpty())renderMessages(false);else renderList();checkCalls();}};
- int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
- public void onCreate(Bundle b){super.onCreate(b);initPalette();if(b!=null){thread=b.getString("thread","");tab=b.getString("tab","Discussions");}if(Api.restore(this)){db=new Local(this);showMain();SyncService.start(this);}else showWelcome();handleIntent(getIntent());if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},10);else requestFullScreenCallAccess();}
- void initPalette(){boolean dark=Ui.isDark(this);GREEN=Color.rgb(0,155,126);INK=dark?Color.rgb(242,246,247):Color.rgb(17,27,33);MUTED=dark?Color.rgb(161,176,182):Color.rgb(102,119,129);BG=Ui.canvas(this);SURFACE=Ui.surface(this);SOFT=Ui.soft(this);OUTGOING=dark?Color.rgb(0,74,61):Color.rgb(211,246,232);INCOMING=dark?Color.rgb(25,36,40):Color.WHITE;}
- void requestFullScreenCallAccess(){if(Build.VERSION.SDK_INT<34)return;android.app.NotificationManager manager=getSystemService(android.app.NotificationManager.class);if(manager.canUseFullScreenIntent())return;android.content.SharedPreferences prefs=getSharedPreferences("congochat_permissions",MODE_PRIVATE);if(prefs.getBoolean("fullscreen_prompted",false))return;prefs.edit().putBoolean("fullscreen_prompted",true).apply();new AlertDialog.Builder(this).setTitle("Afficher les appels entrants").setMessage("Autorisez CongoChat à ouvrir l’écran d’appel lorsqu’un appel arrive, même si le téléphone est verrouillé.").setNegativeButton("Plus tard",null).setPositiveButton("Autoriser",(d,w)->{try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:"+getPackageName())));}catch(Exception ignored){}}).show();}
- public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==10&&results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)requestFullScreenCallAccess();}
- public void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);b.putString("thread",thread);b.putString("tab",tab);}
- public void onResume(){super.onResume();SyncService.visible=true;SyncService.opened=thread;if(!attached){registerInternalReceiver();attached=true;}if(db!=null&&!thread.isEmpty())db.read(thread);if(db!=null)checkCalls();transferUi.post(transferTick);}
- // API 28–32 has no NOT_EXPORTED flag: the signature-only permission restricts
- // senders to this app. API 33+ uses the platform's explicit private flag.
- @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
- private void registerInternalReceiver(){if(Build.VERSION.SDK_INT>=33)registerReceiver(updates,new IntentFilter(SyncService.UPDATE),Context.RECEIVER_NOT_EXPORTED);else registerReceiver(updates,new IntentFilter(SyncService.UPDATE),"com.wanet.congochat.INTERNAL",null);}
- public void onPause(){saveDraft();super.onPause();SyncService.visible=false;SyncService.opened="";if(attached){unregisterReceiver(updates);attached=false;}if(voiceDraft!=null)voiceDraft.background();Playback.pause();transferUi.removeCallbacks(transferTick);}
- public void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);handleIntent(i);}
- void handleIntent(Intent i){if(db==null)return;String t=i.getStringExtra("thread");if(t!=null&&!t.isEmpty())openThread(t);String call=i.getStringExtra("call");if(call!=null&&!call.isEmpty()){activeCall=call;showCall(null);}}
- public void onBackPressed(){if(!thread.isEmpty()){saveDraft();if(voiceDraft!=null)voiceDraft.background();Playback.pause();thread="";SyncService.opened="";reply=null;showMain();}else super.onBackPressed();}
- GradientDrawable round(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
- LinearLayout column(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);return v;}
- LinearLayout row(){LinearLayout v=new LinearLayout(this);v.setGravity(Gravity.CENTER_VERTICAL);return v;}
- TextView text(String s,int size,int color){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color);v.setFontFeatureSettings("kern");return v;}
- TextView button(String s,Runnable action){TextView b=text(s,15,GREEN);b.setTypeface(null,Typeface.BOLD);b.setGravity(Gravity.CENTER);b.setPadding(dp(16),dp(13),dp(16),dp(13));b.setBackground(round(Ui.isDark(this)?Color.rgb(21,53,47):Color.rgb(226,244,236),24));b.setOnClickListener(v->action.run());return b;}
- View icon(String symbol,String label,Runnable action){String name=symbol.equals("‹")?"back":symbol.equals("☎")?"call":symbol.equals("⋮")?"more":symbol.equals("×")?"close":symbol.equals("+")?"plus":"chat";return Ui.icon(this,name,label,action);}
- void base(){feed=null;if(voiceDraft!=null){voiceDraft.background();voiceDraft=null;}transferWidgets.clear();root=column();root.setBackgroundColor(BG);Ui.insets(this,root);setContentView(root);}
- void spacer(LinearLayout parent,int h){parent.addView(new View(this),new LinearLayout.LayoutParams(1,dp(h)));}
- void showWelcome(){base();LinearLayout page=column();page.setGravity(Gravity.CENTER);page.setPadding(dp(30),dp(30),dp(30),dp(30));root.addView(page,new LinearLayout.LayoutParams(-1,-1));ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.ic_congochat);page.addView(logo,new LinearLayout.LayoutParams(dp(104),dp(104)));spacer(page,28);TextView title=text("Bienvenue sur CongoChat",28,INK);title.setTypeface(null,Typeface.BOLD);title.setGravity(Gravity.CENTER);page.addView(title);spacer(page,16);TextView desc=text("Vos proches, à portée de Wanet.\n\nMessages, fichiers et appels audio sur votre réseau CongoNet.",17,MUTED);desc.setGravity(Gravity.CENTER);page.addView(desc);spacer(page,40);page.addView(button("Continuer avec Wanet Compte",this::login));spacer(page,22);TextView note=text("Les discussions restent sur ce téléphone.\nConnectez-vous au Wi-Fi CongoNet pour échanger.",13,MUTED);note.setGravity(Gravity.CENTER);page.addView(note);}
- void login(){authVerifier=Api.random();authState=Api.hash(Api.random());authDialog=new Dialog(this);LinearLayout box=column();box.setPadding(dp(8),dp(8),dp(8),0);LinearLayout top=row();TextView title=text("Wanet Compte  ·  CongoChat",18,INK);top.addView(title,new LinearLayout.LayoutParams(0,dp(50),1));top.addView(icon("×","Fermer",()->authDialog.dismiss()));box.addView(top);WebView web=new WebView(this);web.setBackgroundColor(Color.WHITE);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);web.setWebViewClient(new WebViewClient(){public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){Uri u=r.getUrl();if("congochat".equals(u.getScheme())&&"oauth".equals(u.getHost())&&"/callback".equals(u.getPath())){if(!authState.equals(u.getQueryParameter("state"))){toast("Connexion non sollicitée");return true;}String code=u.getQueryParameter("code"),verifier=authVerifier;authDialog.dismiss();work(()->{JSONObject result=Api.request("/api/token",Api.obj("code",code,"verifier",verifier));Api.save(MainActivity.this,result);return result;},r2->{db=new Local(MainActivity.this);thread="";showMain();SyncService.start(MainActivity.this);});return true;}return !("https".equals(u.getScheme())&&"compte.wanet.com".equals(u.getHost())&&(u.getPort()==-1||u.getPort()==443));}public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame())toast("Rejoignez le Wi-Fi CongoNet et vérifiez le serveur de comptes.");}});box.addView(web,new LinearLayout.LayoutParams(-1,0,1));authDialog.setContentView(box);authDialog.getWindow().setBackgroundDrawable(round(Color.WHITE,20));authDialog.getWindow().setLayout((int)(getResources().getDisplayMetrics().widthPixels*.95),(int)(getResources().getDisplayMetrics().heightPixels*.9));authDialog.setOnDismissListener(d->{web.stopLoading();web.destroy();});authDialog.show();authDialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);authDialog.getWindow().setLayout((int)(getResources().getDisplayMetrics().widthPixels*.95),(int)(getResources().getDisplayMetrics().heightPixels*.9));web.loadUrl(Api.ACCOUNT+"/authorize?audience=congochat.android&state="+authState+"&challenge="+Api.hash(authVerifier));}
- void showMain(){if(!thread.isEmpty()){showChat();return;}base();header=row();header.setPadding(dp(20),dp(8),dp(8),dp(4));android.text.SpannableString logoText=new android.text.SpannableString("CongoChat");logoText.setSpan(new android.text.style.ForegroundColorSpan(INK),0,4,0);logoText.setSpan(new android.text.style.ForegroundColorSpan(GREEN),4,8,0);TextView logo=text(logoText.toString(),29,GREEN);logo.setText(logoText);logo.setTypeface(null,Typeface.BOLD);header.addView(logo,new LinearLayout.LayoutParams(0,dp(56),1));header.addView(Ui.icon(this,"plus",tab.equals("Actus")?"Créer une publication":"Nouvelle discussion",()->{if(tab.equals("Actus"))startActivity(new Intent(this,PublishActivity.class));else newChat(false);}));header.addView(Ui.icon(this,"more","Options",this::menu));root.addView(header);
- network=text("●  "+SyncService.state,13,MUTED);network.setPadding(dp(22),0,dp(16),dp(12));root.addView(network);
- if(!tab.equals("Réglages")){EditText search=new EditText(this);search.setSingleLine();search.setTextSize(15);search.setHint(tab.equals("Actus")?"Rechercher une publication, un contact…":tab.equals("Appels")?"Rechercher un contact, un appel…":"Rechercher des discussions…");search.setTextColor(INK);search.setHintTextColor(MUTED);search.setPadding(dp(20),0,dp(20),0);search.setBackground(round(SOFT,24));search.setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_search,0,0,0);search.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(MUTED));search.setText(filter);LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(50));sp.setMargins(dp(16),dp(6),dp(16),dp(12));root.addView(search,sp);search.addTextChangedListener(watch(()->{filter=search.getText().toString().toLowerCase(Locale.ROOT);renderList();}));}
- ScrollView scroll=new ScrollView(this);content=column();scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));View divider=new View(this);divider.setBackgroundColor(Ui.isDark(this)?Color.rgb(38,49,53):Color.rgb(232,238,234));root.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));LinearLayout nav=row();nav.setBackgroundColor(SURFACE);String[] tabs={"Discussions","Actus","Appels","Réglages"},icons={"chat","feed","call","person"};for(int k=0;k<tabs.length;k++){String item=tabs[k];LinearLayout cell=column();cell.setGravity(Gravity.CENTER);Ui.Icon symbol=new Ui.Icon(this,icons[k]);symbol.tint(item.equals(tab)?GREEN:MUTED);if(item.equals(tab))symbol.setBackground(round(Ui.isDark(this)?Color.rgb(22,59,52):Color.rgb(216,243,226),20));cell.addView(symbol,new LinearLayout.LayoutParams(dp(58),dp(34)));TextView caption=text(item.equals("Actus")?"Publications":item,11,item.equals(tab)?INK:MUTED);caption.setTypeface(null,Typeface.BOLD);caption.setPadding(0,dp(5),0,0);cell.addView(caption);cell.setContentDescription(item);cell.setOnClickListener(v->{tab=item;filter="";showMain();});nav.addView(cell,new LinearLayout.LayoutParams(0,dp(72),1));}root.addView(nav);renderList();}
- void renderList(){if(content==null||!thread.isEmpty())return;if(tab.equals("Actus")){if(feed==null){content.removeAllViews();feed=new FeedController(this,content);}return;}content.removeAllViews();content.setPadding(0,0,0,0);if(tab.equals("Réglages")){renderSettings();return;}if(tab.equals("Actus")){renderStatuses();return;}if(tab.equals("Appels")){renderCalls();return;}
- LinearLayout chips=row();chips.setPadding(dp(16),0,dp(16),dp(10));chips.addView(button(archived?"← Toutes":"Archivées",()->{archived=!archived;renderList();}));TextView group=button("Nouveau groupe",()->newChat(true));LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(-2,-2);gp.setMargins(dp(8),0,0,0);chips.addView(group,gp);content.addView(chips);int count=0;
- for(JSONObject t:db.threads()){String tid=t.optString("id"),name=db.title(t);List<JSONObject> messages=db.messages(tid);String preview=messages.isEmpty()?"Commencez la discussion":preview(messages.get(messages.size()-1));boolean match=name.toLowerCase(Locale.ROOT).contains(filter);for(JSONObject m:messages)if(m.optString("body").toLowerCase(Locale.ROOT).contains(filter))match=true;if(!match||db.get("archive-"+tid,"false").equals("true")!=archived)continue;count++;LinearLayout item=row();item.setPadding(dp(14),dp(12),dp(12),dp(12));item.setBackground(round(SURFACE,22));LinearLayout.LayoutParams itemLp=new LinearLayout.LayoutParams(-1,-2);itemLp.setMargins(dp(12),dp(3),dp(12),dp(3));TextView avatar=text(initials(name),21,GREEN);avatar.setTypeface(null,Typeface.BOLD);avatar.setGravity(Gravity.CENTER);avatar.setBackground(round(Ui.isDark(this)?Color.rgb(31,53,48):Color.rgb(225,239,233),30));JSONObject peer=null;JSONArray people=t.optJSONArray("members");for(int a=0;people!=null&&a<people.length();a++)if(!people.optJSONObject(a).optString("id").equals(Api.user)){peer=people.optJSONObject(a);break;}if(peer!=null&&!peer.optString("avatar_version").isEmpty()){ImageView photo=new ImageView(this);photo.setScaleType(ImageView.ScaleType.CENTER_CROP);photo.setBackground(round(Ui.isDark(this)?Color.rgb(31,53,48):Color.rgb(225,239,233),30));photo.setClipToOutline(true);item.addView(photo,new LinearLayout.LayoutParams(dp(54),dp(54)));Avatars.load(this,peer,photo);}else item.addView(avatar,new LinearLayout.LayoutParams(dp(54),dp(54)));LinearLayout words=column();words.setPadding(dp(14),0,dp(8),0);TextView n=text(name,17,INK);n.setTypeface(null,Typeface.BOLD);n.setSingleLine();words.addView(n);TextView p=text(preview,14,MUTED);p.setSingleLine();p.setEllipsize(TextUtils.TruncateAt.END);spacer(words,5);words.addView(p);item.addView(words,new LinearLayout.LayoutParams(0,-2,1));LinearLayout right=column();right.setGravity(Gravity.END);right.addView(text(messages.isEmpty()?"":time(messages.get(messages.size()-1).optLong("created_at")),11,db.unread(tid)>0?GREEN:MUTED));if(db.unread(tid)>0){TextView badge=text(""+db.unread(tid),12,Color.WHITE);badge.setGravity(Gravity.CENTER);badge.setBackground(round(GREEN,16));spacer(right,7);right.addView(badge,new LinearLayout.LayoutParams(dp(24),dp(24)));}item.addView(right);item.setOnClickListener(v->openThread(tid));item.setOnLongClickListener(v->{threadOptions(tid);return true;});content.addView(item,itemLp);}
- if(count==0)empty("Vos conversations commencent ici",filter.isEmpty()?"Touchez + pour retrouver un compte @wanet.com.":"Aucun résultat pour cette recherche.");}
- String initials(String name){String[] p=name.trim().split("\\s+");return (p[0].isEmpty()?"?":p[0].substring(0,1))+(p.length>1?p[p.length-1].substring(0,1):"");}
- void empty(String title,String message){LinearLayout box=column();box.setPadding(dp(32),dp(55),dp(32),dp(30));TextView t=text(title,21,INK);t.setGravity(Gravity.CENTER);box.addView(t);spacer(box,12);TextView d=text(message,15,MUTED);d.setGravity(Gravity.CENTER);box.addView(d);content.addView(box);}
- void menu(){new AlertDialog.Builder(this).setTitle("CongoChat").setItems(new String[]{"Mon compte Wanet","Messages importants","Changer de compte","À propos"},(d,n)->{if(n==0){startActivity(new Intent(this,ProfileActivity.class));}else if(n==1){onlyStar=!onlyStar;toast(onlyStar?"Ouvrez une discussion pour voir ses messages importants":"Tous les messages");}else if(n==2)new AlertDialog.Builder(this).setTitle("Changer de compte ?").setMessage("Les messages restent conservés localement pour ce compte.").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(x,y)->logout()).show();else new AlertDialog.Builder(this).setTitle("CongoChat 0.3").setMessage("Messagerie locale CongoNet.\n\nLes échanges sont protégés par TLS vers votre serveur. Cette version ne propose pas encore le chiffrement de bout en bout.\n\nLes fichiers sont retirés du serveur après téléchargement par tous les destinataires, ou après 30 jours. Les publications restent disponibles jusqu’à leur suppression, dans la limite du quota.\n\nGardez les notifications CongoChat autorisées pour recevoir les messages en arrière-plan.").setPositiveButton("Fermer",null).show();}).show();}
- void logout(){stopService(new Intent(this,AudioService.class));stopService(new Intent(this,SyncService.class));work(()->{try{Api.request("/api/logout",Api.obj());}catch(Exception ignored){}Api.forget(this);return Api.obj();},r->{db=null;thread="";getSystemService(NotificationManager.class).cancelAll();showWelcome();login();});}
- void newChat(boolean group){LinearLayout box=column();box.setPadding(dp(22),dp(12),dp(22),0);EditText names=new EditText(this);names.setHint(group?"alice, bob, carole":"Identifiant Wanet (ex. alice)");names.setSingleLine();box.addView(names);EditText title=new EditText(this);if(group){title.setHint("Nom du groupe");box.addView(title);}AlertDialog dialog=new AlertDialog.Builder(this).setTitle(group?"Nouveau groupe":"Nouvelle discussion").setView(box).setNegativeButton("Annuler",null).setPositiveButton("Créer",null).create();dialog.setOnShowListener(d->dialog.getButton(-1).setOnClickListener(v->{JSONArray users=new JSONArray();for(String name:names.getText().toString().split(","))if(!name.trim().isEmpty())users.put(name.trim());work(()->Api.request("/api/threads",Api.obj("usernames",users,"group",group,"title",title.getText().toString())),r->{dialog.dismiss();work(()->Api.request("/api/sync?cursor="+db.cursor(),null),sync->{try{db.apply(sync);openThread(r.optString("id"));}catch(Exception e){toast(e.getMessage());}});});}));dialog.show();}
- void openThread(String id){thread=id;reply=null;SyncService.opened=id;getSystemService(NotificationManager.class).cancel(id.hashCode());db.read(id);showChat();}
- void showChat(){base();renderedMessages="";JSONObject t=db.thread(thread);header=row();header.setPadding(0,dp(4),dp(5),dp(4));header.addView(Ui.icon(this,"back","Retour",this::onBackPressed));LinearLayout who=column();TextView title=text(db.title(t),19,INK);title.setTypeface(null,Typeface.BOLD);title.setSingleLine();who.addView(title);subtitle=text("CongoNet",12,MUTED);who.addView(subtitle);header.addView(who,new LinearLayout.LayoutParams(0,dp(52),1));header.addView(Ui.icon(this,"video","Appel vidéo",this::startVideoCall));header.addView(Ui.icon(this,"call","Appel audio",this::startCall));header.addView(Ui.icon(this,"more","Options",()->threadOptions(thread)));root.addView(header);network=text(SyncService.state,10,MUTED);network.setGravity(Gravity.CENTER);network.setPadding(0,dp(2),0,dp(4));root.addView(network);
- chatScroll=new ScrollView(this);chatScroll.setFillViewport(true);chatScroll.setBackgroundColor(BG);chatList=column();chatList.setPadding(dp(10),dp(8),dp(10),dp(8));chatScroll.addView(chatList);root.addView(chatScroll,new LinearLayout.LayoutParams(-1,0,1));voicePanel=column();voicePanel.setVisibility(View.GONE);root.addView(voicePanel);String voiceTid=thread;voiceDraft=new VoiceDraft(this,voicePanel,db,voiceTid,file->{try{db.enqueue(voiceTid,"",null,file,"Vocal.m4a","audio/mp4");renderMessages(true);SyncService.start(this);flushOutbox();}catch(Exception e){toast(e.getMessage());}});
- LinearLayout composer=row();composer.setPadding(dp(6),dp(8),dp(8),dp(8));composer.setBackgroundColor(SURFACE);composer.addView(Ui.icon(this,"attach","Joindre un média",this::pickMedia));input=new EditText(this);input.setHint("Message");input.setHintTextColor(MUTED);input.setTextColor(INK);input.setText(db.get("draft-"+thread,""));input.setTextSize(16);input.setMaxLines(5);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);input.setPadding(dp(14),dp(10),dp(12),dp(10));input.setBackground(round(SOFT,24));composer.addView(input,new LinearLayout.LayoutParams(0,-2,1));Ui.Icon voice=new Ui.Icon(this,"mic");voice.setContentDescription("Maintenir pour enregistrer ; glisser en haut pour verrouiller");voice.setOnTouchListener((v,e)->{v.getParent().requestDisallowInterceptTouchEvent(true);return voiceDraft.touch(e);});composer.addView(voice,new LinearLayout.LayoutParams(dp(42),dp(48)));Ui.Icon send=Ui.icon(this,"send","Envoyer",this::send);send.tint(Color.WHITE);send.setBackground(round(GREEN,24));composer.addView(send,new LinearLayout.LayoutParams(dp(46),dp(46)));root.addView(composer);
- input.addTextChangedListener(watch(()->{boolean typing=!input.getText().toString().isEmpty();if(!typing||System.currentTimeMillis()-lastTyping>2200){lastTyping=System.currentTimeMillis();String tid=thread;io.execute(()->{try{Api.request("/api/presence",Api.obj("thread_id",tid,"typing",typing));}catch(Exception ignored){}});}}));chatScroll.addOnLayoutChangeListener((v,l,top,r,b,ol,ot,or,ob)->{if(b<ob&&input.hasFocus())chatScroll.post(()->chatScroll.fullScroll(View.FOCUS_DOWN));});renderMessages(true);}
- void renderMessages(boolean scroll){if(chatList==null||thread.isEmpty())return;int oldY=chatScroll.getScrollY();boolean bottom=chatScroll.getChildAt(0).getHeight()-oldY-chatScroll.getHeight()<dp(130);db.read(thread);JSONObject t=db.thread(thread);String sub=t.optString("kind").equals("group")?t.optJSONArray("members").length()+" membres":"hors ligne";JSONArray members=t.optJSONArray("members");for(int i=0;members!=null&&i<members.length();i++){JSONObject p=members.optJSONObject(i);if(p.optString("id").equals(Api.user))continue;long now=System.currentTimeMillis()/1000;if(p.optString("typing_thread").equals(thread)&&now-p.optLong("typing_at")<6)sub=Local.name(p)+" écrit…";else if(t.optString("kind").equals("direct"))sub=now-p.optLong("seen_at")<25?"en ligne":p.optLong("seen_at")>0?"vu à "+time(p.optLong("seen_at")):"hors ligne";}subtitle.setText(sub);
- List<JSONObject> messages=db.messages(thread);String signature=messages.toString()+onlyStar;for(JSONObject entry:messages)signature+=db.get("error-"+entry.optString("client_id"),"");if(signature.equals(renderedMessages)&&!scroll)return;renderedMessages=signature;chatList.removeAllViews();transferWidgets.clear();String date="";for(JSONObject m:messages){if(onlyStar&&m.optInt("star")==0)continue;String day=new SimpleDateFormat("dd MMMM yyyy",Locale.FRENCH).format(new Date(m.optLong("created_at")*1000));if(!day.equals(date)){TextView stamp=text(day,11,MUTED);stamp.setGravity(Gravity.CENTER);stamp.setPadding(0,dp(10),0,dp(12));chatList.addView(stamp);date=day;}
- boolean mine=m.optString("sender_id").equals(Api.user);LinearLayout line=row();line.setGravity(mine?Gravity.END:Gravity.START);LinearLayout bubble=column();bubble.setPadding(dp(11),dp(7),dp(11),dp(6));bubble.setBackground(round(mine?OUTGOING:INCOMING,16));int max=(int)(getResources().getDisplayMetrics().widthPixels*.76);if(!mine&&t.optString("kind").equals("group")){JSONObject person=m.optJSONObject("sender");if(person!=null){TextView n=text(Local.name(person),12,GREEN);n.setTypeface(null,Typeface.BOLD);bubble.addView(n);}}
- if(!m.isNull("reply_to")&&!m.optString("reply_to").isEmpty()){String quoted="Réponse à un message";for(JSONObject ref:messages)if(ref.optString("id").equals(m.optString("reply_to")))quoted="↳ "+preview(ref);TextView q=text(quoted,12,MUTED);q.setMaxLines(2);q.setMaxWidth(max);q.setPadding(0,0,0,dp(7));bubble.addView(q);}
- String kind=m.optString("kind"),local=m.optString("local_path");boolean hasFile=!local.isEmpty()&&new File(local).isFile();
- if(!m.isNull("deleted_at")){TextView removed=text("Message supprimé",15,MUTED);bubble.addView(removed);}
- else if(kind.equals("text")){TextView body=text(preview(m),16,INK);body.setMaxWidth(max);bubble.addView(body);}
- else if(kind.equals("audio")&&hasFile){bubble.addView(new AudioBubble(this,local,()->db.played(m)),new LinearLayout.LayoutParams(Math.min(max,dp(265)),-2));}
- else if((kind.equals("image")||kind.equals("video"))&&hasFile){FrameLayout preview=new FrameLayout(this);ImageView media=new ImageView(this);media.setScaleType(ImageView.ScaleType.CENTER_CROP);media.setBackground(round(Color.rgb(217,230,216),10));preview.addView(media,new FrameLayout.LayoutParams(-1,-1));if(kind.equals("image")){Bitmap bitmap=MediaActivity.decode(new File(local),600);if(bitmap!=null)media.setImageBitmap(bitmap);}else{Ui.Icon play=new Ui.Icon(this,"play");play.tint(Color.WHITE);play.setBackground(round(GREEN,28));FrameLayout.LayoutParams center=new FrameLayout.LayoutParams(dp(54),dp(54),Gravity.CENTER);preview.addView(play,center);Transfers.executor.execute(()->{MediaMetadataRetriever retriever=new MediaMetadataRetriever();try{retriever.setDataSource(local);Bitmap frame=retriever.getScaledFrameAtTime(0,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,400,240);ui.post(()->media.setImageBitmap(frame));}catch(Exception ignored){}finally{try{retriever.release();}catch(Exception ignored){}}});}preview.setOnClickListener(v->viewFile(m,new File(local)));bubble.addView(preview,new LinearLayout.LayoutParams(Math.min(max,dp(250)),dp(180)));}
- else{LinearLayout attachment=row();Ui.Icon type=new Ui.Icon(this,kind.equals("audio")?"mic":kind.equals("image")?"image":kind.equals("video")?"video":"file");type.tint(GREEN);attachment.addView(type,new LinearLayout.LayoutParams(dp(38),dp(44)));LinearLayout details=column();TextView name=text(m.optString("filename").isEmpty()?preview(m):m.optString("filename"),14,INK);name.setMaxWidth(Math.max(dp(120),max-dp(58)));name.setMaxLines(2);details.addView(name);details.addView(text(hasFile?"Ouvrir dans CongoChat":Math.max(1,m.optLong("media_size")/1024)+" Ko · Télécharger",11,MUTED));attachment.addView(details);attachment.setOnClickListener(v->openMedia(m));bubble.addView(attachment);}
- if(!kind.equals("text")&&m.isNull("deleted_at")&&!m.optString("body").isEmpty()){TextView caption=text(m.optString("body"),15,INK);caption.setMaxWidth(max);bubble.addView(caption);}
- if(!kind.equals("text")&&m.isNull("deleted_at")){LinearLayout progress=column();progress.setMinimumWidth(dp(200));ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setProgressTintList(android.content.res.ColorStateList.valueOf(GREEN));bar.setTag("bar");progress.addView(bar,new LinearLayout.LayoutParams(-1,dp(4)));LinearLayout transferRow=row();TextView label=text("",11,MUTED);label.setTag("label");transferRow.addView(label,new LinearLayout.LayoutParams(0,dp(28),1));Ui.Icon cancel=Ui.icon(this,"close","Annuler ou réessayer le transfert",()->{String key=m.optString("id").startsWith("local-")?m.optString("client_id"):m.optString("id");Transfers.State transfer=Transfers.states.get(key);if(transfer!=null&&!transfer.finished&&transfer.error.isEmpty())Transfers.cancel(key);else if(m.optString("id").startsWith("local-")){db.retry(m.optString("client_id"));renderMessages(false);}else openMedia(m);});transferRow.addView(cancel,new LinearLayout.LayoutParams(dp(28),dp(28)));progress.addView(transferRow);String key=m.optString("id").startsWith("local-")?m.optString("client_id"):m.optString("id");progress.setTag(m);transferWidgets.put(key,progress);bubble.addView(progress);}
- String checks="";if(mine){checks=m.optString("id").startsWith("local-")?"◷":"✓";JSONArray receipts=m.optJSONArray("receipts");boolean delivered=receipts!=null&&receipts.length()>0,read=delivered;for(int i=0;receipts!=null&&i<receipts.length();i++){JSONObject r=receipts.optJSONObject(i);delivered&=!r.isNull("delivered_at");read&=!r.isNull("read_at");}if(delivered)checks="✓✓";if(read)checks="✓✓ lu";boolean played=receipts!=null&&receipts.length()>0;for(int i=0;receipts!=null&&i<receipts.length();i++)played&=!receipts.optJSONObject(i).isNull("played_at");if(played&&kind.equals("audio"))checks="✓✓ écouté";}
- String error=db.get("error-"+m.optString("client_id"),"");TextView meta=text((m.optInt("star")==1?"★  ":"")+(!m.isNull("edited_at")?"modifié  ":"")+time(m.optLong("created_at"))+"  "+checks+(error.isEmpty()?"":"  ⚠"),10,(checks.endsWith("lu")||checks.endsWith("écouté"))?Color.rgb(37,155,197):MUTED);meta.setGravity(Gravity.END);bubble.addView(meta);bubble.setOnLongClickListener(v->{messageMenu(m);return true;});bubble.setOnClickListener(v->{if(!error.isEmpty())toast(error);else if(!m.optString("kind").equals("text")&&m.isNull("deleted_at"))openMedia(m);});LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-2);bp.setMargins(0,0,0,dp(5));line.addView(bubble,bp);chatList.addView(line);}
- if(messages.isEmpty()){TextView hint=text("Dites bonjour 👋\nLes messages sont conservés sur vos téléphones.",14,MUTED);hint.setGravity(Gravity.CENTER);hint.setPadding(dp(20),dp(45),dp(20),dp(30));chatList.addView(hint);}updateTransfers();chatScroll.post(()->{if(scroll||bottom)chatScroll.fullScroll(View.FOCUS_DOWN);else chatScroll.scrollTo(0,oldY);});}
- String preview(JSONObject m){if(!m.isNull("deleted_at"))return "⊘ Message supprimé";String kind=m.optString("kind");if(kind.equals("text"))return m.optString("body").isEmpty()?"Message livré sur un autre appareil":m.optString("body");return (m.optString("local_path").isEmpty()?"↓ ":kind.equals("audio")?"▶ ":"")+(kind.equals("image")?"Photo":kind.equals("video")?"Vidéo":kind.equals("audio")?"Message audio":m.optString("filename","Fichier"));}
- String time(long epoch){return new SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date(epoch*1000));}
- void saveDraft(){if(db!=null&&input!=null&&!thread.isEmpty())db.put("draft-"+thread,input.getText().toString());}
- void send(){String value=input.getText().toString().trim();if(value.isEmpty())return;if(value.length()>8000){toast("Message limité à 8 000 caractères");return;}try{db.enqueue(thread,value,reply,null,"","");db.put("draft-"+thread,"");input.setText("");input.setHint("Message");reply=null;renderMessages(true);SyncService.start(this);flushOutbox();}catch(Exception e){toast(e.getMessage());}}
- void flushOutbox(){Local target=db;if(target==null)return;io.execute(()->{try{target.flush();ui.post(()->{if(db==target&&!thread.isEmpty())renderMessages(false);});}catch(Exception e){String detail=e instanceof Api.Failure?e.getMessage():"Serveur CongoChat indisponible sur CongoNet";ui.post(()->{if(db==target)toast("Envoi non terminé · "+detail+". Le message reste enregistré pour réessayer.");});}});}
- void messageMenu(JSONObject m){List<String> options=new ArrayList<>(Arrays.asList("Répondre","Copier",m.optInt("star")==1?"Retirer des importants":"Marquer important","Transférer"));boolean own=m.optString("sender_id").equals(Api.user)&&!m.optString("id").startsWith("local-");if(own&&m.optString("kind").equals("text")&&m.isNull("deleted_at")&&System.currentTimeMillis()/1000-m.optLong("created_at")<=900)options.add("Modifier");if(own)options.add("Supprimer pour tous");new AlertDialog.Builder(this).setItems(options.toArray(new String[0]),(d,n)->{String chosen=options.get(n);if(n==0){reply=m.optString("id");input.setHint("↳ "+preview(m));input.requestFocus();}else if(n==1){getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Message CongoChat",preview(m)));toast("Copié");}else if(n==2){db.star(m);renderMessages(false);}else if(n==3){List<JSONObject> ts=db.threads();String[] names=new String[ts.size()];for(int i=0;i<ts.size();i++)names[i]=db.title(ts.get(i));new AlertDialog.Builder(this).setTitle("Transférer à").setItems(names,(x,k)->{try{if(m.optString("kind").equals("text"))db.enqueue(ts.get(k).optString("id"),m.optString("body"),null,null,"","");else if(!m.optString("local_path").isEmpty())db.enqueue(ts.get(k).optString("id"),"",null,new File(m.optString("local_path")),m.optString("filename"),m.optString("mime"));else{toast("Téléchargez d’abord le fichier");return;}toast("Transfert en attente");SyncService.start(this);flushOutbox();}catch(Exception e){toast(e.getMessage());}}).show();}else if(chosen.equals("Modifier")){EditText edit=new EditText(this);edit.setText(m.optString("body"));new AlertDialog.Builder(this).setTitle("Modifier · disponible 15 minutes").setView(edit).setNegativeButton("Annuler",null).setPositiveButton("Enregistrer",(x,k)->work(()->Api.request("/api/edit",Api.obj("message_id",m.optString("id"),"body",edit.getText().toString())),r->toast("Message modifié"))).show();}else new AlertDialog.Builder(this).setMessage("Supprimer ce message pour tous les participants ?").setNegativeButton("Annuler",null).setPositiveButton("Supprimer",(x,k)->work(()->Api.request("/api/delete",Api.obj("message_id",m.optString("id"))),r->toast("Message supprimé"))).show();}).show();}
- void threadOptions(String tid){JSONObject t=db.thread(tid);boolean muted=db.get("mute-"+tid,"false").equals("true"),archive=db.get("archive-"+tid,"false").equals("true");new AlertDialog.Builder(this).setTitle(db.title(t)).setItems(new String[]{"Voir les participants",muted?"Réactiver les notifications":"Mettre en sourdine",archive?"Désarchiver":"Archiver",onlyStar?"Tous les messages":"Messages importants","Bloquer / débloquer un contact","Gérer le groupe"},(d,n)->{if(n==0){StringBuilder b=new StringBuilder();JSONArray members=t.optJSONArray("members");for(int i=0;members!=null&&i<members.length();i++){JSONObject p=members.optJSONObject(i);b.append(Local.name(p)).append("\n").append(p.optString("username")).append("@wanet.com\n\n");}new AlertDialog.Builder(this).setTitle("Participants").setMessage(b.toString()).setPositiveButton("Fermer",null).show();}else if(n==1){db.put("mute-"+tid,""+!muted);toast(muted?"Notifications activées":"Discussion en sourdine");}else if(n==2){db.put("archive-"+tid,""+!archive);thread="";SyncService.opened="";showMain();}else if(n==3){onlyStar=!onlyStar;if(!thread.isEmpty())renderMessages(false);}else if(n==5){groupMenu(tid);}else{List<JSONObject> peers=new ArrayList<>();JSONArray ms=t.optJSONArray("members");for(int i=0;ms!=null&&i<ms.length();i++){JSONObject p=ms.optJSONObject(i);if(!p.optString("id").equals(Api.user))peers.add(p);}String[] names=new String[peers.size()];for(int i=0;i<names.length;i++)names[i]=Local.name(peers.get(i));new AlertDialog.Builder(this).setTitle("Choisir un contact").setItems(names,(x,k)->{String uid=peers.get(k).optString("id");boolean blocked=db.get("blocks","[]").contains(uid);new AlertDialog.Builder(this).setMessage((blocked?"Débloquer ":"Bloquer ")+names[k]+" ?").setNegativeButton("Annuler",null).setPositiveButton("Confirmer",(y,z)->work(()->Api.request("/api/block",Api.obj("user_id",uid,"blocked",!blocked)),r->toast("Préférence enregistrée"))).show();}).show();}}).show();}
- void groupMenu(String tid){JSONObject t=db.thread(tid);if(!t.optString("kind").equals("group")){toast("Cette discussion est individuelle");return;}boolean owner=t.optString("created_by").equals(Api.user);String[] choices=owner?new String[]{"Renommer","Ajouter un membre","Retirer un membre","Quitter le groupe"}:new String[]{"Quitter le groupe"};new AlertDialog.Builder(this).setTitle(db.title(t)).setItems(choices,(d,n)->{String action=choices[n];if(action.equals("Quitter le groupe")){new AlertDialog.Builder(this).setMessage("Quitter ce groupe ?").setNegativeButton("Annuler",null).setPositiveButton("Quitter",(x,y)->work(()->Api.request("/api/group",Api.obj("thread_id",tid,"action","leave")),r->{thread="";SyncService.opened="";showMain();toast("Vous avez quitté le groupe");})).show();}else if(action.equals("Retirer un membre")){List<JSONObject> peers=new ArrayList<>();JSONArray members=t.optJSONArray("members");for(int i=0;i<members.length();i++){JSONObject p=members.optJSONObject(i);if(!p.optString("id").equals(Api.user))peers.add(p);}String[] names=new String[peers.size()];for(int i=0;i<names.length;i++)names[i]=Local.name(peers.get(i));new AlertDialog.Builder(this).setTitle("Retirer du groupe").setItems(names,(x,k)->new AlertDialog.Builder(this).setMessage("Retirer "+names[k]+" ?").setNegativeButton("Annuler",null).setPositiveButton("Retirer",(y,z)->work(()->Api.request("/api/group",Api.obj("thread_id",tid,"action","remove","user_id",peers.get(k).optString("id"))),r->toast("Membre retiré"))).show()).show();}else{EditText value=new EditText(this);value.setHint(action.equals("Renommer")?"Nom du groupe":"Identifiant @wanet.com");if(action.equals("Renommer"))value.setText(t.optString("title"));new AlertDialog.Builder(this).setTitle(action).setView(value).setNegativeButton("Annuler",null).setPositiveButton("Enregistrer",(x,k)->work(()->Api.request("/api/group",Api.obj("thread_id",tid,"action",action.equals("Renommer")?"rename":"add",action.equals("Renommer")?"title":"username",value.getText().toString())),r->toast("Groupe mis à jour"))).show();}}).show();}
- void pickMedia(){new AlertDialog.Builder(this).setTitle("Joindre à la discussion").setItems(new String[]{"Photos et vidéos","Document","Fichier audio"},(d,n)->{Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);if(n==0)pick.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/*","video/*"});else pick.setType(n==1?"*/*":"audio/*");startActivityForResult(pick,20);}).show();}
- public void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request!=20||result!=RESULT_OK||data==null)return;java.util.List<Uri> uris=new java.util.ArrayList<>();if(data.getClipData()!=null){for(int i=0;i<Math.min(10,data.getClipData().getItemCount());i++)uris.add(data.getClipData().getItemAt(i).getUri());}else if(data.getData()!=null)uris.add(data.getData());String tid=thread;for(Uri uri:uris)prepareAttachment(uri,tid);}
- void prepareAttachment(Uri uri,String tid){toast("Préparation du média…");work(()->{String name="fichier";try(android.database.Cursor cursor=getContentResolver().query(uri,null,null,null,null)){if(cursor!=null&&cursor.moveToFirst()){int n=cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);if(n>=0)name=cursor.getString(n);}}String mime=getContentResolver().getType(uri);if(mime==null)mime="application/octet-stream";File file=new File(db.directory(),UUID.randomUUID().toString());try(InputStream in=getContentResolver().openInputStream(uri);FileOutputStream out=new FileOutputStream(file)){byte[] b=new byte[32768];long total=0;int n;while((n=in.read(b))!=-1){total+=n;if(total>64L*1024*1024)throw new IOException("Fichier limité à 64 Mo");out.write(b,0,n);}out.getFD().sync();}catch(Exception e){file.delete();throw e;}return Api.obj("path",file.toString(),"name",name,"mime",mime,"thread",tid);},draft->{attachmentDrafts.add(draft);nextAttachment();});}
- void nextAttachment(){if(!previewOpen&&!attachmentDrafts.isEmpty()){previewOpen=true;previewAttachment(attachmentDrafts.remove());}}
- void previewAttachment(JSONObject draft){File file=new File(draft.optString("path"));String mime=draft.optString("mime");LinearLayout page=column();page.setPadding(dp(20),dp(16),dp(20),dp(12));if(mime.startsWith("image/")){ImageView picture=new ImageView(this);picture.setScaleType(ImageView.ScaleType.FIT_CENTER);picture.setImageBitmap(MediaActivity.decode(file,700));page.addView(picture,new LinearLayout.LayoutParams(-1,dp(210)));}else{Ui.Icon type=new Ui.Icon(this,mime.startsWith("video/")?"video":mime.startsWith("audio/")?"mic":"file");type.tint(GREEN);page.addView(type,new LinearLayout.LayoutParams(-1,dp(80)));}TextView name=text(draft.optString("name")+" · "+Math.max(1,file.length()/1024)+" Ko",14,MUTED);page.addView(name);EditText caption=new EditText(this);caption.setHint("Ajouter une légende (facultatif)");caption.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1000)});page.addView(caption);final boolean[] sent={false};AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Envoyer ce média").setView(page).setNegativeButton("Annuler",null).setPositiveButton("Envoyer",(d,n)->{try{db.enqueue(draft.optString("thread"),caption.getText().toString().trim(),null,file,draft.optString("name"),mime);sent[0]=true;renderMessages(true);SyncService.start(this);flushOutbox();}catch(Exception e){toast(e.getMessage());}}).create();dialog.setOnDismissListener(d->{if(!sent[0])file.delete();previewOpen=false;nextAttachment();});dialog.show();}
- void openMedia(JSONObject m){String local=m.optString("local_path");if(!local.isEmpty()&&new File(local).isFile()){if(m.optString("kind").equals("audio")){Playback.toggle(this,local,()->db.played(m));return;}viewFile(m,new File(local));return;}if(m.optString("id").startsWith("local-")){toast("Fichier en cours d’envoi");return;}Transfers.download(this,db,m,(file,error)->{if(isFinishing())return;if(error!=null){toast(error.getMessage());return;}renderMessages(false);if(!m.optString("kind").equals("audio"))viewFile(m,file);});updateTransfers();}
- void viewFile(JSONObject m,File file){Playback.pause();startActivity(new Intent(this,MediaActivity.class).putExtra("path",file.toString()).putExtra("mime",m.optString("mime","application/octet-stream")).putExtra("name",m.optString("filename","Média")));}
- void updateTransfers(){for(java.util.Map.Entry<String,LinearLayout> entry:transferWidgets.entrySet()){LinearLayout view=entry.getValue();JSONObject m=(JSONObject)view.getTag();Transfers.State transfer=Transfers.states.get(entry.getKey());boolean pending=m.optString("id").startsWith("local-");boolean downloaded=!m.optString("local_path").isEmpty();boolean show=pending||(!downloaded&&transfer!=null);view.setVisibility(show?View.VISIBLE:View.GONE);if(!show)continue;String error=!pending||db==null?"":db.get("error-"+m.optString("client_id"),"");ProgressBar bar=view.findViewWithTag("bar");TextView label=view.findViewWithTag("label");if(!error.isEmpty()){bar.setIndeterminate(false);label.setText(error+" · Réessayer");}else if(transfer==null){bar.setIndeterminate(false);bar.setProgress(0);label.setText("En attente de CongoNet");}else{bar.setIndeterminate(transfer.total<=0&&!transfer.finished);bar.setProgress(transfer.percent());label.setText(!transfer.error.isEmpty()?transfer.error:transfer.label+" · "+transfer.percent()+" %");}}}
- void renderSettings(){content.setPadding(dp(18),dp(12),dp(18),dp(20));JSONObject me;try{me=new JSONObject(db.get("profile","{}"));}catch(Exception e){me=Api.obj();}TextView name=text(Local.name(me),25,INK);name.setTypeface(null,Typeface.BOLD);content.addView(name);TextView address=text(me.optString("username")+"@wanet.com",14,MUTED);address.setPadding(0,dp(6),0,dp(24));content.addView(address);settingsRow("person","Mon profil","Photo, nom et informations",()->startActivity(new Intent(this,ProfileActivity.class)));settingsRow("lock","Confidentialité","Présence, photo et confirmations de lecture",()->startActivity(new Intent(this,ProfileActivity.class).putExtra("privacy",true)));if(Build.VERSION.SDK_INT>=34){settingsRow("call","Appels sur écran verrouillé","Afficher les appels entrants au premier plan",()->{try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:"+getPackageName())));}catch(Exception e){startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));}});}settingsRow("chat","Changer de compte","Vos discussions restent sur cet appareil",()->new AlertDialog.Builder(this).setMessage("Changer de compte Wanet ?").setNegativeButton("Annuler",null).setPositiveButton("Continuer",(d,n)->logout()).show());settingsRow("file","Stockage local","Messages et médias conservés sur votre téléphone",()->{long bytes=0;File[] files=db.directory().listFiles();if(files!=null)for(File f:files)bytes+=f.length();new AlertDialog.Builder(this).setTitle("Stockage des médias").setMessage(String.format(java.util.Locale.FRANCE,"%.1f Mo conservés sur ce téléphone.",bytes/1048576.0)+"\n\nLa suppression des données Android ou la désinstallation efface ces fichiers.").setPositiveButton("Fermer",null).show();});}
- void settingsRow(String icon,String title,String detail,Runnable action){LinearLayout row=row();row.setPadding(0,dp(16),0,dp(16));Ui.Icon image=new Ui.Icon(this,icon);image.tint(GREEN);row.addView(image,new LinearLayout.LayoutParams(dp(48),dp(48)));LinearLayout words=column();words.addView(text(title,17,INK));TextView small=text(detail,12,MUTED);small.setPadding(0,dp(5),0,0);words.addView(small);row.addView(words,new LinearLayout.LayoutParams(0,-2,1));row.setOnClickListener(v->action.run());content.addView(row);}
+    private static final int REQ_NOTIFICATIONS = 1;
+    private static final int REQ_WEB_MEDIA = 2;
+    private static final int REQ_CHOOSER_CAMERA = 3;
+    private static final int REQ_FILE = 10;
 
- boolean microphone(){if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},11);toast("Autorisez le microphone, puis réessayez.");return false;}return true;}
- void renderStatuses(){TextView title=text("Statuts",23,INK);title.setPadding(dp(20),dp(15),dp(20),dp(10));title.setTypeface(null,Typeface.BOLD);content.addView(title);LinearLayout actions=row();actions.setPadding(dp(16),0,dp(16),dp(15));actions.addView(button("＋ Mon statut",()->{EditText body=new EditText(this);body.setHint("Partagez une nouvelle…");body.setMinLines(3);new AlertDialog.Builder(this).setTitle("Statut · visible pendant 24 h").setView(body).setNegativeButton("Annuler",null).setPositiveButton("Publier",(d,n)->work(()->Api.request("/api/status",Api.obj("body",body.getText().toString())),r->toast("Statut publié"))).show();}));content.addView(actions);try{JSONArray statuses=new JSONArray(db.get("statuses","[]"));int count=0;for(int i=0;i<statuses.length();i++){JSONObject status=statuses.getJSONObject(i);if(status.optLong("expires_at")<=System.currentTimeMillis()/1000)continue;JSONObject person=status.optJSONObject("user");String name=person==null?"Contact":Local.name(person);if(!name.toLowerCase(Locale.ROOT).contains(filter))continue;count++;LinearLayout card=column();card.setPadding(dp(20),dp(14),dp(20),dp(14));TextView n=text((status.optString("user_id").equals(Api.user)?"Mon statut":name)+"  ·  "+time(status.optLong("created_at")),15,GREEN);n.setTypeface(null,Typeface.BOLD);card.addView(n);spacer(card,6);TextView p=text(status.optString("body"),18,INK);p.setMaxLines(2);card.addView(p);card.setOnClickListener(v->{work(()->Api.request("/api/status-view",Api.obj("status_id",status.optString("id"))),r->{});AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle(name).setMessage(status.optString("body")+(status.optString("user_id").equals(Api.user)?"\n\n"+status.optInt("views")+" vue(s)":"")).setPositiveButton("Fermer",null);if(status.optString("user_id").equals(Api.user))b.setNegativeButton("Supprimer",(d,k)->work(()->Api.request("/api/status-delete",Api.obj("status_id",status.optString("id"))),r->toast("Statut supprimé")));b.show();});content.addView(card);}if(count==0)empty("Partagez un moment","Les statuts de vos contacts apparaîtront ici pendant 24 heures.");}catch(Exception e){toast(e.getMessage());}}
- void renderCalls(){TextView title=text("Appels récents",27,INK);title.setTypeface(null,Typeface.BOLD);title.setPadding(dp(20),dp(14),dp(20),dp(12));content.addView(title);try{JSONArray calls=new JSONArray(db.get("calls","[]"));Calendar previous=null;for(int i=0;i<calls.length();i++){JSONObject call=calls.getJSONObject(i);String tid=call.optString("thread_id"),name=db.title(db.thread(tid));if(!name.toLowerCase(Locale.ROOT).contains(filter))continue;long created=call.optLong("created_at");Calendar day=Calendar.getInstance();day.setTimeInMillis(created*1000);if(previous==null||day.get(Calendar.YEAR)!=previous.get(Calendar.YEAR)||day.get(Calendar.DAY_OF_YEAR)!=previous.get(Calendar.DAY_OF_YEAR)){String dayName=dayLabel(day);TextView chip=text(dayName,13,MUTED);chip.setGravity(Gravity.CENTER);chip.setPadding(dp(15),dp(8),dp(15),dp(8));chip.setBackground(round(SOFT,24));LinearLayout.LayoutParams chipLp=new LinearLayout.LayoutParams(-2,-2);chipLp.setMargins(dp(18),dp(2),dp(18),dp(7));content.addView(chip,chipLp);previous=day;}
- boolean outgoing=Api.user.equals(call.optString("caller_id"));long accepted=call.optLong("accepted_at");String state=call.optString("state");boolean missed=!outgoing&&accepted==0&&(state.equals("ended")||state.equals("declined"));String summary=missed?"Manqué · "+time(created):((outgoing?"Sortant":"Entrant")+" · "+time(created)+" · "+(accepted>0&&call.optLong("updated_at")>accepted?durationLabel(call.optLong("updated_at")-accepted):state.equals("ringing")?"Appel en cours":state.equals("accepted")?"En cours":"terminé"));
- LinearLayout item=row();item.setPadding(dp(12),dp(10),dp(12),dp(10));item.setBackground(round(Ui.surface(this),22));LinearLayout.LayoutParams itemLp=new LinearLayout.LayoutParams(-1,-2);itemLp.setMargins(dp(12),dp(2),dp(12),dp(4));content.addView(item,itemLp);JSONObject peer=callPeer(db.thread(tid));FrameLayout avatar=new FrameLayout(this);avatar.setBackground(round(Ui.isDark(this)?Color.rgb(31,53,48):Color.rgb(218,247,233),50));avatar.setClipToOutline(true);TextView initials=text(initials(name),19,Ui.isDark(this)?Color.rgb(0,155,126):Color.rgb(0,105,83));initials.setGravity(Gravity.CENTER);initials.setTypeface(null,Typeface.BOLD);avatar.addView(initials,new FrameLayout.LayoutParams(-1,-1));if(peer!=null&&!peer.optString("avatar_version").isEmpty()){ImageView photo=new ImageView(this);photo.setScaleType(ImageView.ScaleType.CENTER_CROP);photo.setBackground(round(SOFT,50));photo.setClipToOutline(true);avatar.addView(photo,new FrameLayout.LayoutParams(-1,-1));Avatars.load(this,peer,photo);}item.addView(avatar,new LinearLayout.LayoutParams(dp(60),dp(60)));
- LinearLayout words=column();words.setPadding(dp(13),0,dp(4),0);TextView who=text(name,17,INK);who.setTypeface(android.graphics.Typeface.create("sans-serif-medium",Typeface.NORMAL));who.setSingleLine();who.setEllipsize(TextUtils.TruncateAt.END);words.addView(who);LinearLayout detailLine=row();Ui.Icon directionIcon=new Ui.Icon(this,missed?"missed":outgoing?"callout":"callin");directionIcon.tint(missed?Color.rgb(239,91,83):GREEN);detailLine.addView(directionIcon,new LinearLayout.LayoutParams(dp(27),dp(26)));TextView detail=text(summary,13,missed?Color.rgb(239,91,83):MUTED);detail.setPadding(dp(3),dp(5),0,0);detailLine.addView(detail);words.addView(detailLine);item.addView(words,new LinearLayout.LayoutParams(0,-2,1));Ui.Icon callButton=new Ui.Icon(this,"phonecall");callButton.tint(GREEN);callButton.setBackground(round(SOFT,40));callButton.setContentDescription("Rappeler "+name);callButton.setOnClickListener(v->{openThread(tid);startCall();});item.addView(callButton,new LinearLayout.LayoutParams(dp(48),dp(48)));item.setOnClickListener(v->openThread(tid));}if(calls.length()==0)empty("Parlez librement","Ouvrez une discussion et touchez le téléphone pour appeler sur CongoNet.");}catch(Exception e){toast("Impossible de charger le journal d’appels");}}
- JSONObject callPeer(JSONObject thread){JSONArray members=thread.optJSONArray("members");for(int i=0;members!=null&&i<members.length();i++){JSONObject p=members.optJSONObject(i);if(p!=null&&!Api.user.equals(p.optString("id")))return p;}return null;}
- String dayLabel(Calendar day){Calendar now=Calendar.getInstance(),yesterday=(Calendar)now.clone();yesterday.add(Calendar.DAY_OF_YEAR,-1);if(day.get(Calendar.YEAR)==now.get(Calendar.YEAR)&&day.get(Calendar.DAY_OF_YEAR)==now.get(Calendar.DAY_OF_YEAR))return "Aujourd’hui";if(day.get(Calendar.YEAR)==yesterday.get(Calendar.YEAR)&&day.get(Calendar.DAY_OF_YEAR)==yesterday.get(Calendar.DAY_OF_YEAR))return "Hier";return new SimpleDateFormat("d MMMM",Locale.FRENCH).format(day.getTime());}
- String durationLabel(long seconds){return String.format(Locale.ROOT,"%02d:%02d",seconds/60,seconds%60);}
- void startCall(){if(!microphone())return;if(!AudioService.callId.isEmpty()){startActivity(new Intent(this,RtcActivity.class).putExtra("call",AudioService.callId).putExtra("audioOnly",true));return;}String tid=thread;Playback.pause();work(()->Api.request("/api/call",Api.obj("thread_id",tid,"mode","audio")),r->{activeCall=r.optString("id");startActivity(new Intent(this,RtcActivity.class).putExtra("call",activeCall).putExtra("audioOnly",true));});}
- void startVideoCall(){if(!RtcActivity.active.isEmpty()){startActivity(new Intent(this,RtcActivity.class).putExtra("call",RtcActivity.active).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));return;}if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.CAMERA,Manifest.permission.RECORD_AUDIO},71);toast("Autorisez la caméra et le micro, puis touchez à nouveau Appel vidéo");return;}String tid=thread;Playback.pause();work(()->Api.request("/api/call",Api.obj("thread_id",tid,"mode","video")),r->startActivity(new Intent(this,RtcActivity.class).putExtra("call",r.optString("id"))));}
- void checkCalls(){if(db==null||!SyncService.visible||!AudioService.callId.isEmpty()||!RtcActivity.active.isEmpty())return;try{JSONArray calls=new JSONArray(db.get("calls","[]"));for(int i=0;i<calls.length();i++){JSONObject call=calls.getJSONObject(i);String id=call.optString("id");if("ringing".equals(call.optString("state"))&&Api.user.equals(call.optString("callee_id"))&&!id.equals(activeCall)){activeCall=id;startActivity(new Intent(this,CallActivity.class).putExtra("call",id).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));return;}}}catch(Exception ignored){}}
- void showCall(JSONObject call){String id=call==null?activeCall:call.optString("id");if(!id.isEmpty())startActivity(new Intent(this,CallActivity.class).putExtra("call",id));}
- TextWatcher watch(Runnable action){return new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int b,int c){action.run();}public void afterTextChanged(Editable e){}};}
- interface Job{JSONObject run()throws Exception;}interface Done{void run(JSONObject r);}
- void work(Job job,Done done){io.execute(()->{try{JSONObject value=job.run();ui.post(()->{if(!isFinishing()&&!isDestroyed())done.run(value);});}catch(Exception e){ui.post(()->toast(e instanceof java.net.UnknownHostException?"Rejoignez le réseau CongoNet":e.getMessage()==null?"Connexion impossible":e.getMessage()));}});}
- void toast(String message){Toast.makeText(this,message==null?"Erreur":message,Toast.LENGTH_LONG).show();}
+    /** Fragments qu'une notification peut demander. Rien d'autre n'est transmis à la page. */
+    private static final Pattern FRAGMENT = Pattern.compile("t=[A-Za-z0-9_.:-]{1,80}|call=[A-Za-z0-9_.:-]{1,80}(&accept=1)?");
+
+    private static volatile MainActivity instance;
+    /** Activité à l'écran (entre onStart et onStop). */
+    private static volatile boolean foreground;
+    /** Interface CongoChat chargée, sans erreur : elle peut recevoir un fragment et sonner elle-même. */
+    private static volatile boolean pageReady;
+
+    /**
+     * Adresse de la page principale affichée, tenue à jour sur le fil principal et lue par le pont
+     * JavaScript (autre fil) pour refuser tout appel venu d'une page qui n'est pas CongoChat.
+     */
+    volatile String pageUrl = "";
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private FrameLayout root;
+    private WebView web;
+
+    // Écran natif posé sur le WebView : attente au démarrage, ou « connexion impossible ».
+    private FrameLayout cover;
+    private ProgressBar spinner;
+    private ScrollView errorScroll;
+    private LinearLayout errorBox;
+    private TextView errorTitle;
+    private TextView errorText;
+    private TextView errorDetail;
+    private Button retryButton;
+
+    private boolean failed;
+    private String retryUrl = Api.BASE + "/";
+    private ConnectivityManager.NetworkCallback networkCallback;
+
+    // Couleur des barres demandée par l'interface (setTheme).
+    private boolean hasWebTheme;
+    private boolean webDark;
+    private int webColor;
+
+    // Vidéo plein écran.
+    private View customView;
+    private WebChromeClient.CustomViewCallback customCallback;
+
+    // Sélecteur de fichiers.
+    private ValueCallback<Uri[]> fileCallback;
+    private WebChromeClient.FileChooserParams fileParams;
+    private Uri photoUri;
+    private Uri videoUri;
+    private boolean cameraAsked;
+
+    // Demande micro/caméra de la page en attente de la permission Android.
+    private PermissionRequest mediaRequest;
+
+    private int backTicket;
+    private final Runnable unlockIfIdle = () -> {
+        if (!CallService.active) {
+            lockScreen(false);
+        }
+    };
+
+    /** Vrai si l'interface web est à l'écran et en état de marche. */
+    static boolean interfaceVisible() {
+        return foreground && pageReady;
+    }
+
+    /** Un appel a cessé de sonner : sauf appel décroché entre-temps, l'écran verrouillé reprend ses droits. */
+    static void ringingStopped() {
+        MainActivity activity = instance;
+        if (activity != null) {
+            activity.handler.postDelayed(activity.unlockIfIdle, 15000);
+        }
+    }
+
+    // ------------------------------------------------------------------ cycle de vie
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        instance = this;
+        Notices.channels(this);
+        LocalFiles.purgeCaptures(this);
+        buildScreen();
+        setupWindow();
+        setupWebView();
+        showCover(false);
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
+        }
+
+        // Activité recréée par le système : l'intent d'origine a déjà été traité.
+        String fragment = state == null ? fragmentOf(getIntent()) : "";
+        load(Api.BASE + "/" + (fragment.isEmpty() ? "" : "#" + fragment));
+        askNotifications();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String fragment = fragmentOf(intent);
+        if (!fragment.isEmpty()) {
+            navigate(fragment);
+        }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        foreground = true;
+        SyncService.start(this);
+        SyncService.interfaceVisible(this);
+        if (failed) {
+            retry();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        web.onResume();
+    }
+
+    @Override
+    protected void onPause() {
+        // Pendant un appel, la page doit continuer à tourner en arrière-plan.
+        if (!CallService.active) {
+            web.onPause();
+        }
+        CookieManager.getInstance().flush();
+        super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        foreground = false;
+        super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (instance == this) {
+            instance = null;
+            pageReady = false;
+            foreground = false;
+        }
+        handler.removeCallbacksAndMessages(null);
+        watchNetwork(false);
+        if (fileCallback != null) {
+            fileCallback.onReceiveValue(null);
+            fileCallback = null;
+        }
+        if (mediaRequest != null) {
+            mediaRequest.deny();
+            mediaRequest = null;
+        }
+        // Sans page, plus d'appel ni de discussion affichée.
+        CallService.stop(this);
+        SyncService.activeThread = "";
+        pageUrl = "";
+        root.removeView(web);
+        web.removeJavascriptInterface(Bridge.NAME);
+        web.destroy();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        // Thème clair/sombre du système changé sans recréer l'activité : l'écran natif suit.
+        styleNative();
+        refreshBars();
+    }
+
+    // ------------------------------------------------------------------ intents
+
+    /**
+     * Fragment à ouvrir pour cet intent : « share » pour un partage, « t=… » ou « call=… » pour une notification,
+     * « » sinon. Les extras ne sont crus que s'ils portent le secret de l'installation (voir Api.intentKey).
+     */
+    private String fragmentOf(Intent intent) {
+        if (intent == null || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) {
+            return "";
+        }
+        String action = intent.getAction();
+        if (Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            if (Shares.accept(this, intent)) {
+                return "share";
+            }
+            Toast.makeText(this, R.string.partage_illisible, Toast.LENGTH_LONG).show();
+            return "";
+        }
+        if (!Notices.ACTION_OPEN.equals(action)) {
+            return "";
+        }
+        String key = intent.getStringExtra(Notices.EXTRA_KEY);
+        String fragment = intent.getStringExtra(Notices.EXTRA_FRAGMENT);
+        if (key == null || fragment == null || !key.equals(Api.intentKey(this)) || !FRAGMENT.matcher(fragment).matches()) {
+            return "";
+        }
+        if (fragment.startsWith("call=")) {
+            // Appel entrant : l'écran d'appel passe au-dessus de l'écran verrouillé, le temps de l'appel seulement.
+            String call = fragment.substring(5).replace("&accept=1", "");
+            Notices.cancelCall(this, call);
+            lockScreen(true);
+            handler.removeCallbacks(unlockIfIdle);
+            handler.postDelayed(unlockIfIdle, 75000);
+        }
+        return fragment;
+    }
+
+    /** Transmet un fragment à l'interface : par JavaScript si elle est chargée, sinon en la (re)chargeant. */
+    private void navigate(String fragment) {
+        if (!failed && pageReady && Api.isAppUrl(pageUrl)) {
+            web.evaluateJavascript("location.hash=" + JSONObject.quote(fragment), null);
+        } else {
+            load(Api.BASE + "/#" + fragment);
+        }
+    }
+
+    private void lockScreen(boolean show) {
+        setShowWhenLocked(show);
+        setTurnScreenOn(show);
+    }
+
+    /** Appelé par le pont (callState) sur le fil principal. */
+    void callChanged(boolean active, boolean video) {
+        if (active && video) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+        if (!active) {
+            handler.removeCallbacks(unlockIfIdle);
+            lockScreen(false);
+        }
+    }
+
+    // ------------------------------------------------------------------ écran
+
+    private int dp(float value) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
+    }
+
+    private boolean night() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private void buildScreen() {
+        root = new FrameLayout(this);
+        web = new WebView(this);
+        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        cover = new FrameLayout(this);
+        cover.setClickable(true);  // rien ne traverse vers la page cachée dessous
+        cover.setFocusable(true);
+
+        spinner = new ProgressBar(this);
+        spinner.setIndeterminate(true);
+        cover.addView(spinner, new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER));
+
+        errorBox = new LinearLayout(this);
+        errorBox.setOrientation(LinearLayout.VERTICAL);
+        errorBox.setGravity(Gravity.CENTER);
+        errorBox.setPadding(dp(32), dp(24), dp(32), dp(24));
+
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(R.drawable.ic_logo);
+        errorBox.addView(icon, new LinearLayout.LayoutParams(dp(88), dp(88)));
+
+        errorTitle = new TextView(this);
+        errorTitle.setText(R.string.erreur_titre);
+        errorTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        errorTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        errorTitle.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        titleParams.topMargin = dp(20);
+        errorBox.addView(errorTitle, titleParams);
+
+        errorText = new TextView(this);
+        errorText.setText(R.string.erreur_texte);
+        errorText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        errorText.setGravity(Gravity.CENTER);
+        errorText.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        textParams.topMargin = dp(10);
+        errorBox.addView(errorText, textParams);
+
+        retryButton = new Button(this);
+        retryButton.setText(R.string.reessayer);
+        retryButton.setAllCaps(false);
+        retryButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        retryButton.setTextColor(Color.WHITE);
+        retryButton.setBackgroundResource(R.drawable.bouton);
+        retryButton.setStateListAnimator(null);
+        retryButton.setMinHeight(dp(48));
+        retryButton.setMinimumHeight(dp(48));
+        retryButton.setPadding(dp(36), 0, dp(36), 0);
+        retryButton.setOnClickListener(v -> retry());
+        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        buttonParams.topMargin = dp(28);
+        errorBox.addView(retryButton, buttonParams);
+
+        errorDetail = new TextView(this);
+        errorDetail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        errorDetail.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        detailParams.topMargin = dp(18);
+        errorBox.addView(errorDetail, detailParams);
+
+        // Défilant : sur un petit écran couché, le bouton doit rester atteignable.
+        errorScroll = new ScrollView(this);
+        errorScroll.setFillViewport(true);
+        errorScroll.addView(errorBox, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        cover.addView(errorScroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(cover, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        styleNative();
+        setContentView(root);
+    }
+
+    /** Couleurs de l'écran natif, relues à chaque changement de thème du système. */
+    private void styleNative() {
+        int background = getColor(R.color.fond);
+        getWindow().setBackgroundDrawable(new ColorDrawable(background));
+        cover.setBackgroundColor(background);
+        web.setBackgroundColor(background);  // pas d'éclair blanc avant le premier affichage de la page
+        spinner.setIndeterminateTintList(ColorStateList.valueOf(getColor(R.color.accent)));
+        errorTitle.setTextColor(getColor(R.color.texte));
+        errorText.setTextColor(getColor(R.color.texte_secondaire));
+        errorDetail.setTextColor(getColor(R.color.texte_discret));
+    }
+
+    private void setupWindow() {
+        Window window = getWindow();
+        if (Build.VERSION.SDK_INT >= 30) {
+            // Bord à bord (imposé à partir d'Android 15) : les barres sont transparentes et laissent voir le fond
+            // de `root`, que l'on peint de la couleur voulue. Les marges reprennent barres, encoche et clavier.
+            window.setDecorFitsSystemWindows(false);
+            window.setStatusBarColor(Color.TRANSPARENT);
+            window.setNavigationBarColor(Color.TRANSPARENT);
+            window.setNavigationBarContrastEnforced(false);
+            window.setStatusBarContrastEnforced(false);
+            root.setOnApplyWindowInsetsListener((view, insets) -> {
+                if (customView != null) {
+                    view.setPadding(0, 0, 0, 0);
+                } else {
+                    Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                    view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                }
+                return WindowInsets.CONSUMED;
+            });
+        }
+        refreshBars();
+    }
+
+    /** Barres système : couleur de l'interface si elle est affichée et l'a indiquée, sinon fond de l'application. */
+    private void refreshBars() {
+        boolean themed = hasWebTheme && cover.getVisibility() != View.VISIBLE && Api.isAppUrl(pageUrl);
+        boolean dark = themed ? webDark : night();
+        int color = themed ? webColor : getColor(R.color.fond);
+        Window window = getWindow();
+        root.setBackgroundColor(color);
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = window.getInsetsController();
+            if (controller != null) {
+                int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(dark ? 0 : light, light);
+            }
+        } else {
+            window.setStatusBarColor(color);
+            window.setNavigationBarColor(color);
+            View decor = window.getDecorView();
+            int flags = decor.getSystemUiVisibility();
+            int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            decor.setSystemUiVisibility(dark ? flags & ~light : flags | light);
+        }
+    }
+
+    /** Appelé par le pont (setTheme) sur le fil principal. */
+    void webTheme(boolean dark, int color) {
+        hasWebTheme = true;
+        webDark = dark;
+        webColor = color;
+        refreshBars();
+    }
+
+    /** Écran natif par-dessus la page : attente (error=false) ou « connexion impossible » (error=true). */
+    private void showCover(boolean error) {
+        cover.setVisibility(View.VISIBLE);
+        spinner.setVisibility(error ? View.GONE : View.VISIBLE);
+        errorScroll.setVisibility(error ? View.VISIBLE : View.GONE);
+        web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        refreshBars();
+    }
+
+    private void showWeb() {
+        if (cover.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        cover.setVisibility(View.GONE);
+        web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        web.requestFocus();
+        refreshBars();
+    }
+
+    // ------------------------------------------------------------------ chargement et erreurs
+
+    private void load(String url) {
+        failed = false;
+        retryUrl = url;
+        watchNetwork(false);
+        showCover(false);
+        web.loadUrl(url);
+    }
+
+    private void retry() {
+        load(retryUrl);
+    }
+
+    /** Serveur injoignable : écran natif à la place de la page d'erreur du WebView. */
+    private void fail(Uri url, String detail) {
+        if (failed) {
+            return;
+        }
+        failed = true;
+        pageReady = false;
+        boolean internal = Api.isHost(url, Api.HOST) || Api.isHost(url, Api.ACCOUNT_HOST);
+        retryUrl = internal ? url.toString() : Api.BASE + "/";
+        errorDetail.setText(detail == null ? "" : detail);
+        Log.w(Notices.TAG, "Page injoignable : " + (url == null ? "" : url.getHost()) + " — " + detail);
+        showCover(true);
+        watchNetwork(true);
+    }
+
+    /** Pendant l'écran d'erreur : nouvel essai dès qu'un autre réseau (le Wi-Fi CongoNet) devient disponible. */
+    private void watchNetwork(boolean on) {
+        ConnectivityManager manager = getSystemService(ConnectivityManager.class);
+        if (networkCallback != null) {
+            try {
+                manager.unregisterNetworkCallback(networkCallback);
+            } catch (RuntimeException ignored) {
+                // Déjà retiré.
+            }
+            networkCallback = null;
+        }
+        if (!on) {
+            return;
+        }
+        final Network before = manager.getActiveNetwork();
+        networkCallback = new ConnectivityManager.NetworkCallback() {
+            @Override
+            public void onAvailable(Network network) {
+                if (network.equals(before)) {
+                    return;  // réseau déjà là au moment de l'échec : réessayer aussitôt ne changerait rien
+                }
+                handler.postDelayed(() -> {
+                    if (failed && foreground) {
+                        retry();
+                    }
+                }, 800);
+            }
+        };
+        try {
+            manager.registerDefaultNetworkCallback(networkCallback);
+        } catch (RuntimeException e) {
+            networkCallback = null;
+        }
+    }
+
+    /** Tient `pageUrl` à jour à chaque page validée. La page n'est dite « CongoChat » que si tout concorde. */
+    private void committed(WebView view, String url) {
+        String visible = view.getUrl();
+        if (Api.isAppUrl(url) && Api.isAppUrl(visible)) {
+            pageUrl = visible;
+        } else if (Api.isAppUrl(visible)) {
+            pageUrl = url == null ? "" : url;
+        } else {
+            pageUrl = visible == null ? "" : visible;
+        }
+        pageReady = !failed && Api.isAppUrl(pageUrl);
+    }
+
+    private boolean internal(Uri uri) {
+        return Api.isHost(uri, Api.HOST) || Api.isHost(uri, Api.ACCOUNT_HOST);
+    }
+
+    private void openExternal(Uri uri) {
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        if (!scheme.equals("https") && !scheme.equals("http") && !scheme.equals("mailto") && !scheme.equals("tel") && !scheme.equals("sms")) {
+            return;
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Toast.makeText(this, R.string.lien_sans_application, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private WebResourceResponse intercept(WebResourceRequest request) {
+        Uri url = request.getUrl();
+        if (Api.isHost(url, Api.HOST) && url.getPath() != null && url.getPath().startsWith(Shares.PREFIX)) {
+            return Shares.serve(getApplicationContext(), url, request.getMethod());
+        }
+        return null;
+    }
+
+    private void setupWebView() {
+        boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        WebView.setWebContentsDebuggingEnabled(debuggable);
+
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
+        settings.setSupportMultipleWindows(false);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setGeolocationEnabled(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setUserAgentString(settings.getUserAgentString() + " CongoChatAndroid/" + Api.version(this));
+
+        CookieManager cookies = CookieManager.getInstance();
+        cookies.setAcceptCookie(true);
+        cookies.setAcceptThirdPartyCookies(web, false);
+
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        web.addJavascriptInterface(new Bridge(this), Bridge.NAME);
+
+        // Un service worker de l'interface doit lui aussi trouver les fichiers partagés.
+        ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) {
+                return intercept(request);
+            }
+        });
+
+        web.setDownloadListener((url, userAgent, disposition, mime, length) -> {
+            Uri uri = Uri.parse(url);
+            if (Api.isHost(uri, Api.HOST) && Api.isAppUrl(pageUrl)) {
+                String path = uri.getEncodedPath() + (uri.getEncodedQuery() == null ? "" : "?" + uri.getEncodedQuery());
+                Downloads.start(this, path, android.webkit.URLUtil.guessFileName(url, disposition, mime), mime);
+            } else if ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme())) {
+                openExternal(uri);
+            } else {
+                Toast.makeText(this, R.string.telechargement_non_pris_en_charge, Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri = request.getUrl();
+                if (internal(uri)) {
+                    return false;  // CongoChat et Wanet Compte (connexion) restent dans l'application
+                }
+                if (request.isForMainFrame()) {
+                    openExternal(uri);  // tout autre lien : navigateur du téléphone
+                }
+                return true;
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return intercept(request);
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                if (!Api.isAppUrl(url)) {
+                    // On quitte CongoChat : le pont se ferme tout de suite, sans attendre la nouvelle page.
+                    pageUrl = url == null ? "" : url;
+                    pageReady = false;
+                    hasWebTheme = false;
+                    refreshBars();
+                }
+                // Nouveau document : l'ancien emporte avec lui son appel et sa discussion affichée.
+                SyncService.activeThread = "";
+                if (CallService.active) {
+                    CallService.stop(MainActivity.this);
+                    callChanged(false, false);
+                }
+            }
+
+            @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                committed(view, url);
+            }
+
+            @Override
+            public void onPageCommitVisible(WebView view, String url) {
+                if (!failed) {
+                    showWeb();
+                }
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                committed(view, url);
+                if (!failed) {
+                    Log.i(Notices.TAG, "Page chargée : " + Uri.parse(pageUrl).getHost() + Uri.parse(pageUrl).getPath());
+                    showWeb();
+                    if (pageReady && foreground) {
+                        SyncService.interfaceVisible(MainActivity.this);
+                    }
+                }
+                CookieManager.getInstance().flush();
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) {
+                    fail(request.getUrl(), String.valueOf(error.getDescription()));
+                }
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                if (request.isForMainFrame() && response.getStatusCode() >= 500) {
+                    fail(request.getUrl(), "HTTP " + response.getStatusCode());
+                }
+            }
+
+            @Override
+            public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                handler.cancel();  // jamais de certificat accepté à l'aveugle
+                Uri url = Uri.parse(error.getUrl() == null ? "" : error.getUrl());
+                Log.w(Notices.TAG, "Certificat refusé pour " + url.getHost() + " : " + error.getPrimaryError());
+                if (!pageReady || cover.getVisibility() == View.VISIBLE) {
+                    fail(url, getString(R.string.erreur_certificat));
+                }
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                // Le moteur de rendu s'est arrêté (mémoire…) : on repart d'une activité neuve plutôt que de planter.
+                Log.w(Notices.TAG, "Moteur de rendu arrêté ; redémarrage de l'interface");
+                handler.post(MainActivity.this::recreate);
+                return true;
+            }
+        });
+
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                if (customView != null) {
+                    callback.onCustomViewHidden();
+                    return;
+                }
+                customView = view;
+                customCallback = callback;
+                view.setBackgroundColor(Color.BLACK);
+                root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                fullscreen(true);
+            }
+
+            @Override
+            public void onHideCustomView() {
+                hideCustomView();
+            }
+
+            @Override
+            public Bitmap getDefaultVideoPoster() {
+                // Remplace l'icône grise par défaut des vidéos sans image d'attente.
+                return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (fileCallback != null) {
+                    fileCallback.onReceiveValue(null);
+                }
+                fileCallback = callback;
+                fileParams = params;
+                boolean camera = wantsCamera(params) && getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY);
+                // La caméra étant déclarée dans le manifeste, Android exige la permission avant de lancer l'appareil photo.
+                if (camera && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+                        && (!cameraAsked || params.isCaptureEnabled())) {
+                    cameraAsked = true;
+                    requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CHOOSER_CAMERA);
+                    return true;
+                }
+                openChooser();
+                return true;
+            }
+
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                mediaPermission(request);
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (mediaRequest == request) {
+                    mediaRequest = null;
+                }
+            }
+
+            @Override
+            public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+                callback.invoke(origin, false, false);
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ bouton Retour
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        back();
+    }
+
+    /** Retour : d'abord la vidéo plein écran, puis l'interface (CongoChat.back()), sinon l'application passe derrière. */
+    private void back() {
+        if (customView != null) {
+            hideCustomView();
+            return;
+        }
+        if (failed || cover.getVisibility() == View.VISIBLE) {
+            moveTaskToBack(true);
+            return;
+        }
+        if (!Api.isAppUrl(pageUrl)) {
+            // Pages de connexion Wanet Compte : retour d'historique classique.
+            if (web.canGoBack()) {
+                web.goBack();
+            } else {
+                moveTaskToBack(true);
+            }
+            return;
+        }
+        final int ticket = ++backTicket;
+        final boolean[] answered = {false};
+        web.evaluateJavascript("window.CongoChat&&window.CongoChat.back()", result -> {
+            if (answered[0] || ticket != backTicket) {
+                return;
+            }
+            answered[0] = true;
+            if (!"true".equals(result)) {
+                moveTaskToBack(true);
+            }
+        });
+        // Page bloquée : le bouton Retour doit quand même répondre.
+        handler.postDelayed(() -> {
+            if (!answered[0] && ticket == backTicket) {
+                answered[0] = true;
+                moveTaskToBack(true);
+            }
+        }, 1500);
+    }
+
+    // ------------------------------------------------------------------ vidéo plein écran
+
+    private void fullscreen(boolean on) {
+        Window window = getWindow();
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = window.getInsetsController();
+            if (controller != null) {
+                if (on) {
+                    controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    controller.hide(WindowInsets.Type.systemBars());
+                } else {
+                    controller.show(WindowInsets.Type.systemBars());
+                }
+            }
+            root.requestApplyInsets();
+        } else {
+            View decor = window.getDecorView();
+            int hidden = View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+            int flags = decor.getSystemUiVisibility();
+            decor.setSystemUiVisibility(on ? flags | hidden : flags & ~hidden);
+        }
+        if (on) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else if (!CallService.active) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+    }
+
+    private void hideCustomView() {
+        if (customView == null) {
+            return;
+        }
+        root.removeView(customView);
+        customView = null;
+        fullscreen(false);
+        WebChromeClient.CustomViewCallback callback = customCallback;
+        customCallback = null;
+        if (callback != null) {
+            callback.onCustomViewHidden();
+        }
+        refreshBars();
+    }
+
+    // ------------------------------------------------------------------ sélecteur de fichiers
+
+    /** Types acceptés par le champ de fichier, en types MIME (« .pdf » devient « application/pdf »). */
+    private static String[] acceptedTypes(WebChromeClient.FileChooserParams params) {
+        Set<String> types = new LinkedHashSet<>();
+        String[] raw = params.getAcceptTypes();
+        for (int i = 0; raw != null && i < raw.length; i++) {
+            for (String part : raw[i] == null ? new String[0] : raw[i].split(",")) {
+                String value = part.trim().toLowerCase(Locale.ROOT);
+                if (value.startsWith(".")) {
+                    value = MimeTypeMap.getSingleton().getMimeTypeFromExtension(value.substring(1));
+                }
+                if (value != null && value.indexOf('/') > 0) {
+                    types.add(value);
+                }
+            }
+        }
+        return types.toArray(new String[0]);
+    }
+
+    private static boolean accepts(String[] types, String family) {
+        if (types.length == 0) {
+            return true;
+        }
+        for (String type : types) {
+            if (type.equals("*/*") || type.startsWith(family + "/")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean wantsCamera(WebChromeClient.FileChooserParams params) {
+        String[] types = acceptedTypes(params);
+        return accepts(types, "image") || accepts(types, "video");
+    }
+
+    private Intent captureIntent(String action, Uri output) {
+        Intent intent = new Intent(action);
+        intent.putExtra(MediaStore.EXTRA_OUTPUT, output);
+        // L'appareil photo écrit dans notre fichier grâce à cette autorisation ponctuelle.
+        intent.setClipData(ClipData.newRawUri("", output));
+        intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        return intent;
+    }
+
+    /** Ouvre le choix de fichiers : documents du téléphone, et appareil photo (photo, vidéo) quand le champ l'accepte. */
+    private void openChooser() {
+        WebChromeClient.FileChooserParams params = fileParams;
+        if (fileCallback == null || params == null) {
+            return;
+        }
+        String[] types = acceptedTypes(params);
+        photoUri = null;
+        videoUri = null;
+        List<Intent> captures = new ArrayList<>();
+        boolean camera = getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+                && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+        if (camera) {
+            try {
+                if (accepts(types, "image")) {
+                    photoUri = LocalFiles.newCapture(this, "jpg");
+                    captures.add(captureIntent(MediaStore.ACTION_IMAGE_CAPTURE, photoUri));
+                }
+                if (accepts(types, "video")) {
+                    videoUri = LocalFiles.newCapture(this, "mp4");
+                    captures.add(captureIntent(MediaStore.ACTION_VIDEO_CAPTURE, videoUri));
+                }
+            } catch (Exception e) {
+                Log.w(Notices.TAG, "Capture indisponible : " + e);
+            }
+        }
+
+        Intent launch;
+        if (params.isCaptureEnabled() && !captures.isEmpty()) {
+            launch = captures.get(0);  // <input capture> : directement l'appareil photo
+        } else {
+            Intent pick = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE);
+            pick.setType(types.length == 1 ? types[0] : "*/*");
+            if (types.length > 1) {
+                pick.putExtra(Intent.EXTRA_MIME_TYPES, types);
+            }
+            if (params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
+                pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            }
+            CharSequence title = params.getTitle() != null ? params.getTitle() : getString(R.string.choisir_fichier);
+            launch = Intent.createChooser(pick, title);
+            launch.putExtra(Intent.EXTRA_INITIAL_INTENTS, captures.toArray(new Parcelable[0]));
+        }
+        try {
+            startActivityForResult(launch, REQ_FILE);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Toast.makeText(this, R.string.fichiers_indisponibles, Toast.LENGTH_SHORT).show();
+            chooserDone(null);
+        }
+    }
+
+    /** Rend sa réponse au champ de fichier. Toujours appelé, même sans choix : sinon le champ reste bloqué. */
+    private void chooserDone(Uri[] result) {
+        ValueCallback<Uri[]> callback = fileCallback;
+        fileCallback = null;
+        fileParams = null;
+        // Les fichiers de capture restés vides (photo annulée) sont retirés.
+        for (Uri capture : new Uri[]{photoUri, videoUri}) {
+            File file = LocalFiles.file(this, capture);
+            if (file != null && file.length() == 0) {
+                file.delete();
+            }
+        }
+        photoUri = null;
+        videoUri = null;
+        if (callback != null) {
+            callback.onReceiveValue(result == null || result.length == 0 ? null : result);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != REQ_FILE) {
+            return;
+        }
+        List<Uri> chosen = new ArrayList<>();
+        if (result == RESULT_OK) {
+            // Une photo ou une vidéo vient d'être prise : son fichier n'est plus vide.
+            for (Uri capture : new Uri[]{photoUri, videoUri}) {
+                File file = LocalFiles.file(this, capture);
+                if (file != null && file.length() > 0) {
+                    chosen.add(capture);
+                }
+            }
+            if (chosen.isEmpty() && data != null) {
+                ClipData clip = data.getClipData();
+                for (int i = 0; clip != null && i < clip.getItemCount(); i++) {
+                    if (clip.getItemAt(i).getUri() != null) {
+                        chosen.add(clip.getItemAt(i).getUri());
+                    }
+                }
+                if (chosen.isEmpty() && data.getData() != null) {
+                    chosen.add(data.getData());
+                }
+            }
+        }
+        chooserDone(chosen.toArray(new Uri[0]));
+    }
+
+    // ------------------------------------------------------------------ permissions
+
+    /** Notifications (Android 13+) : demandées une fois, au premier lancement. */
+    private void askNotifications() {
+        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        android.content.SharedPreferences prefs = getSharedPreferences("local", Context.MODE_PRIVATE);
+        if (prefs.getBoolean("notifications_demandees", false)) {
+            return;
+        }
+        prefs.edit().putBoolean("notifications_demandees", true).apply();
+        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS);
+    }
+
+    /** Micro et caméra pour la page : uniquement pour https://congochat.wanet.com, après la permission Android. */
+    private void mediaPermission(PermissionRequest request) {
+        if (!Api.isHost(request.getOrigin(), Api.HOST)) {
+            request.deny();
+            return;
+        }
+        List<String> missing = new ArrayList<>();
+        boolean known = false;
+        for (String resource : request.getResources()) {
+            String permission = androidPermission(resource);
+            if (permission == null) {
+                continue;
+            }
+            known = true;
+            if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED && !missing.contains(permission)) {
+                missing.add(permission);
+            }
+        }
+        if (!known) {
+            request.deny();
+            return;
+        }
+        if (missing.isEmpty()) {
+            answerMedia(request);
+            return;
+        }
+        if (mediaRequest != null) {
+            mediaRequest.deny();
+        }
+        mediaRequest = request;
+        requestPermissions(missing.toArray(new String[0]), REQ_WEB_MEDIA);
+    }
+
+    private static String androidPermission(String resource) {
+        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) {
+            return Manifest.permission.RECORD_AUDIO;
+        }
+        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) {
+            return Manifest.permission.CAMERA;
+        }
+        return null;  // MIDI, contenus protégés… : jamais accordés
+    }
+
+    /** Accorde à la page ce qu'Android autorise réellement ; refuse si rien ne l'est. */
+    private void answerMedia(PermissionRequest request) {
+        List<String> granted = new ArrayList<>();
+        for (String resource : request.getResources()) {
+            String permission = androidPermission(resource);
+            if (permission != null && checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+                granted.add(resource);
+            }
+        }
+        if (granted.isEmpty()) {
+            request.deny();
+        } else {
+            request.grant(granted.toArray(new String[0]));
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        // L'état réel est relu (checkSelfPermission) : le tableau de résultats peut être vide si la demande a été interrompue.
+        if (request == REQ_WEB_MEDIA) {
+            PermissionRequest pending = mediaRequest;
+            mediaRequest = null;
+            if (pending != null) {
+                answerMedia(pending);
+            }
+        } else if (request == REQ_CHOOSER_CAMERA) {
+            openChooser();
+        }
+    }
 }

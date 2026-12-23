@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fond de fenêtre : écran de démarrage et écran « connexion impossible » -->
+    <color name="fond">#FFFFFF</color>
+    <color name="accent">#0A66D8</color>
+    <color name="texte">#0F1B2D</color>
+    <color name="texte_secondaire">#566579</color>
+    <color name="texte_discret">#8A97A8</color>
+</resources>

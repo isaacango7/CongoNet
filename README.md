@@ -231,15 +231,20 @@ Les services Chat et Files sont encore des présentations. Le PDF reste la feuil
 de route globale ; cette livraison rend opérationnels les comptes, MyTube et le parcours
 principal de publication de la console.
 
-## CongoChat Android
+## CongoChat
 
-APK de test : [dist/CongoChat.apk](dist/CongoChat.apk), Android 9+.
-Installation, fonctionnalités, rétention et limites : [guide CongoChat](docs/congochat.md).
+Messagerie du réseau : discussions, groupes, appels audio et vidéo, statuts et fil.
+La même interface sert le navigateur, Android et Mac.
+
+- Navigateur : https://congochat.wanet.com
+- Android 9+ : [dist/CongoChat.apk](dist/CongoChat.apk)
+- Mac (macOS 12+) : [dist/CongoChat-mac.zip](dist/CongoChat-mac.zip)
+- Page d'installation pour les appareils du réseau : https://congochat.wanet.com/download
+
+Fonctionnalités, fonctionnement et limites : [guide CongoChat](docs/congochat.md).
 Le service est intégré à `wanet_web.py` ; aucun serveur supplémentaire à lancer.
-
-Application Mac : [dist/CongoChat-mac.zip](dist/CongoChat-mac.zip). Version web :
-https://congochat.wanet.com. Sources : `mobile/congochat` (Android),
-`desktop/congochat-mac` (macOS), `services/congochat` (serveur), `sites/chat` (web).
+Sources : `sites/chat` (interface), `services/congochat` (serveur),
+`mobile/congochat` (Android), `desktop/congochat-mac` (macOS).
 
 ## Navigateur Wanet Search
 
@@ -249,11 +254,17 @@ Sources et documentation : [wanet-search](wanet-search/README.md). Binaires :
 Le bouton « Mode IA » de ces binaires pointe vers un service qui ne fait plus
 partie du projet.
 
-## Recompiler les applications Android
+## Recompiler les applications
 
-Les outils de compilation ne sont pas fournis. Installer un JDK 17 et le SDK
-Android (35 pour CongoChat, 36 pour Wanet Search), indiquer son emplacement dans
-`local.properties` (`sdk.dir=…`), puis lancer `./gradlew assembleDebug` dans
-`mobile/congochat` ou `wanet-search/apps/android`. Les APK de test sont signées
-avec la clé de débogage `~/.android/debug.keystore` : la conserver pour que les
-mises à jour s'installent par-dessus les versions existantes.
+Les outils de compilation ne sont pas fournis.
+
+- **CongoChat Android** : `sh scripts/build_congochat.sh` (sans Gradle). Il faut un
+  JDK et les « build-tools » + `android.jar` du SDK Android ; les chemins se règlent
+  par variables d'environnement, décrites en tête du script.
+- **CongoChat Mac** : `sh desktop/congochat-mac/build.sh` (outils en ligne de
+  commande Xcode).
+- **Wanet Search Android** : JDK 17 et SDK Android 36, `sdk.dir=…` dans
+  `local.properties`, puis `./gradlew assembleDebug` dans `wanet-search/apps/android`.
+
+Les APK sont signées avec la clé `~/.android/debug.keystore` : la conserver pour
+que les mises à jour s'installent par-dessus les versions existantes.
