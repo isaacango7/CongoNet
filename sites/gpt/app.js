@@ -89,6 +89,8 @@
   const themeLabel = el('span');
   const themeButton = el('button', { type: 'button', class: 'side-link', onclick: () => { prefs.theme = { auto: 'light', light: 'dark', dark: 'auto' }[prefs.theme]; savePrefs(); applyTheme(); } });
   const apkLink = el('a', { class: 'side-link', href: '/CongoGPT.apk', hidden: true }, icon('phone'), el('span', { text: 'Application Android' }));
+  // L'API se lit et s'essaie sur un ordinateur : le lien n'encombre pas l'application du téléphone.
+  const devLink = el('a', { class: 'side-link', href: '/developpeurs', hidden: Boolean(native) }, icon('code'), el('span', { text: 'API pour développeurs' }));
   const side = el('aside', { class: 'side' },
     el('div', { class: 'side-head' },
       el('div', { class: 'brand' }, el('img', { src: '/favicon.svg', alt: '' }), el('span', { text: 'Congo GPT' })),
@@ -96,7 +98,7 @@
     el('button', { type: 'button', class: 'side-new', onclick: () => { open(null); toggleSide(false, true); } }, icon('edit'), el('span', { text: 'Nouvelle discussion' })),
     el('label', { class: 'side-search' }, icon('search'), search),
     historyBox,
-    el('div', { class: 'side-foot' }, apkLink, themeButton,
+    el('div', { class: 'side-foot' }, apkLink, devLink, themeButton,
       el('button', { type: 'button', class: 'side-link', onclick: about }, icon('info'), el('span', { text: 'À propos de Congo GPT' }))));
   const topNote = el('span');
   const openSide = button('tool', 'Ouvrir le panneau des discussions', 'side', () => toggleSide(true));

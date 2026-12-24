@@ -11,7 +11,7 @@ Un compte CongoChat = un numéro de téléphone + un code secret à 6 chiffres.
 import os
 import re
 import secrets
-import socket
+import congo_lan
 from services.platform import store as s
 
 SESSION = 365 * 86400
@@ -138,7 +138,10 @@ def check(data):
     number = normalize(data.get('phone', ''), data.get('country', ''))
     with s.db() as c:
         known = c.execute('SELECT 1 FROM congochat_phones WHERE phone=?', (number,)).fetchone()
-    return {'phone': '+' + number, 'phone_text': pretty(number), 'registered': bool(known)}
+    # « server » : la machine à laquelle cet appareil est relié. Avec deux serveurs sur le même réseau,
+    # c'est le seul moyen de savoir sur lequel un code d'invitation doit avoir été créé.
+    return {'phone': '+' + number, 'phone_text': pretty(number), 'registered': bool(known),
+            'server': {'name': congo_lan.name(), 'address': congo_lan.address()}}
 
 
 INVITE_SECONDS = 7 * 86400   # durée de validité d'un code d'invitation
@@ -154,12 +157,7 @@ def invite_code(value):
 
 def server_address():
     """Adresse de ce serveur sur le réseau local : elle dit à l'administrateur sur quelle machine agir."""
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-            probe.connect(('192.0.2.1', 9))  # aucun paquet n'est envoyé : seule la route est consultée
-            return probe.getsockname()[0]
-    except OSError:
-        return ''
+    return congo_lan.address()
 
 
 def check_invite(number, value):
@@ -170,12 +168,13 @@ def check_invite(number, value):
     usable = bool(row) and row['expires_at'] > s.now() and row['attempts'] < INVITE_TRIES
     if s.verify_password(row['code_hash'] if usable else s.DUMMY_HASH, code) and usable:
         return
-    here = server_address()
     command = './congo chat inviter ' + pretty(number).replace(' ', '')
     if not row:
-        # Cas le plus fréquent : l'invitation a été créée sur une autre machine, ou pour un numéro écrit autrement.
-        raise s.Problem(f'Aucune invitation pour {pretty(number)} sur ce serveur{" (" + here + ")" if here else ""}. '
-                        f'L’administrateur doit taper « {command} » sur cette machine-là, puis vous remettre le code.', 403)
+        # Cas le plus fréquent : deux serveurs CongoNet sur le même réseau, l'invitation créée sur l'un, le téléphone
+        # relié à l'autre. Le nom de la machine le fait voir tout de suite.
+        raise s.Problem(f'Aucune invitation pour {pretty(number)} sur le serveur {congo_lan.label()}, auquel cet appareil est relié. '
+                        f'Un code créé sur une autre machine ne vaut pas ici : l’administrateur doit taper « {command} » '
+                        f'sur « {congo_lan.name()} », ou éteindre ce serveur-ci (./congo stop) pour que l’appareil rejoigne l’autre.', 403)
     if not usable:
         raise s.Problem(f'L’invitation de {pretty(number)} n’est plus valable (expirée, ou cinq erreurs). '
                         f'L’administrateur en crée une nouvelle avec « {command} ».', 403)

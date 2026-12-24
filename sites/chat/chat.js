@@ -39,6 +39,12 @@
     let proving = null;
     // Code d'invitation : l'administrateur du réseau atteste le numéro, le serveur vérifie le code. Gratuit, sans SMS.
     const inviteField = focus => field('Code d’invitation', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 11, placeholder: '8 chiffres', focus });
+    // Deux serveurs CongoNet sur le même réseau : le code ne vaut que sur celui où il a été créé. On dit lequel répond ici.
+    const serverNote = account => {
+      const server = account.server;
+      if (!server || !server.name) return null;
+      return h('p', { class: 'login-server', text: 'Cet appareil est relié au serveur « ' + server.name + ' »' + (server.address ? ' (' + server.address + ')' : '') + '. Le code doit avoir été créé sur cette machine-là.' });
+    };
     const join = async (request, code) => {
       if (code.replace(/\D/g, '').length !== 8) throw new Error('Le code d’invitation contient 8 chiffres.');
       CC.signedIn(await api('/api/auth/register', { phone: request.phone, pin: request.pin, name: request.name, proof: 'invite', invite: code,
@@ -66,7 +72,7 @@
         if (phone.input.value.replace(/\D/g, '').length < 7) throw new Error('Saisissez votre numéro de téléphone, avec l’indicatif du pays.');
         const info = await api('/api/auth/check', { phone: phone.input.value });
         if (info.registered) { webLogin(); fail(info.phone_text + ' a déjà un compte CongoChat : connectez-vous avec son code secret.'); return; }
-        create({ sub: -1, phone: info.phone, text: info.phone_text }, true);
+        create({ sub: -1, phone: info.phone, text: info.phone_text, server: info.server }, true);
       }) });
       onEnter(go, phone);
       step(h('h2', { text: 'Créer un compte' }),
@@ -111,7 +117,7 @@
     async function choose(sim) {
       if ((sim.number || '').replace(/\D/g, '').length < 7) throw new Error('Saisissez votre numéro de téléphone.');
       const info = await api('/api/auth/check', { phone: sim.number, country: sim.country || '' });
-      const account = { sub: sim.sub, phone: info.phone, text: info.phone_text };
+      const account = { sub: sim.sub, phone: info.phone, text: info.phone_text, server: info.server };
       if (info.registered) enterCode(account); else create(account);
     }
 
@@ -149,6 +155,7 @@
         h('p', { class: 'muted small', text: 'Ce code secret vous sera demandé pour ouvrir votre compte sur un autre appareil. Ne le donnez à personne.' }),
         invite && invite.node,
         invite && h('p', { class: 'muted small', text: 'Le code à 8 chiffres que l’administrateur de votre réseau vous a remis pour ce numéro.' }),
+        invite && serverNote(account),
         old, go, toggle, other());
     }
 
@@ -180,6 +187,7 @@
       onEnter(go, code);
       step(h('h2', { text: 'Code d’invitation' }),
         h('p', { class: 'muted', text: 'Entrez le code à 8 chiffres que l’administrateur de votre réseau CongoNet vous a remis pour ' + account.text + '.' }),
+        serverNote(account),
         code.node, go,
         h('button', { class: 'btn ghost', type: 'button', text: 'Vérifier plutôt par SMS', onclick: () => prove(account, request) }),
         other());

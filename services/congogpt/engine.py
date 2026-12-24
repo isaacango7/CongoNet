@@ -197,40 +197,34 @@ class Turn:
             _gate.release()
 
 
-def stream(messages, think=False, max_tokens=MAX_OUTPUT):
-    """Génère la réponse. Produit des dictionnaires :
-    {'t': texte}, {'r': réflexion}, puis {'done': True, 'reason': 'stop'|'length', 'tokens': n, 'speed': jetons/s}."""
-    messages = clean(messages)
-    reserve = max_tokens + (512 if think else 0) + 260  # réponse, réflexion éventuelle, consigne et balises
-    budget = CONTEXT - reserve
-    for attempt in range(3):
-        payload = {
-            'model': 'congo-gpt', 'stream': True, 'cache_prompt': True,
-            'messages': [{'role': 'system', 'content': system_prompt()}] + fit(messages, budget),
-            'max_tokens': max_tokens + (512 if think else 0),
-            # Réglages conseillés pour Qwen3 : plus de variété quand il réfléchit, plus de netteté sinon.
-            'temperature': 0.6 if think else 0.7, 'top_p': 0.95 if think else 0.8, 'top_k': 20, 'min_p': 0.0,
-            'presence_penalty': 0.6, 'repeat_penalty': 1.05,
-            'chat_template_kwargs': {'enable_thinking': bool(think)},
-            'stream_options': {'include_usage': True},
-        }
-        try:
-            connection, answer = request('POST', '/v1/chat/completions', payload, timeout=120)
-        except (OSError, http.client.HTTPException):
-            raise Unavailable() from None
-        if answer.status == 200:
-            break
-        detail = answer.read(4096).decode('utf-8', 'replace')
-        connection.close()
-        if answer.status == 503:
-            raise Unavailable()
-        if 'context' in detail.lower():
-            if attempt < 2:
-                budget = int(budget * 0.6)  # estimation trop optimiste : on garde moins d'historique
-                continue
-            raise Problem('Ce message est trop long pour Congo GPT. Raccourcissez-le ou envoyez-le en plusieurs fois.', 413)
-        raise Problem('Congo GPT n’a pas pu traiter cette demande.', 502)
-    tokens, speed, reason, started, first = 0, 0.0, 'stop', time.monotonic(), None
+class TooLong(Problem):
+    """Le texte envoyé ne tient pas dans la mémoire de travail du modèle."""
+
+    def __init__(self):
+        super().__init__('Ce message est trop long pour Congo GPT. Raccourcissez-le ou envoyez-le en plusieurs fois.', 413)
+
+
+def open_stream(payload):
+    """Envoie une demande au moteur. Rend (connexion, réponse) dès que la génération est acceptée."""
+    try:
+        connection, answer = request('POST', '/v1/chat/completions', payload, timeout=120)
+    except (OSError, http.client.HTTPException):
+        raise Unavailable() from None
+    if answer.status == 200:
+        return connection, answer
+    detail = answer.read(4096).decode('utf-8', 'replace')
+    connection.close()
+    if answer.status == 503:
+        raise Unavailable()
+    if 'context' in detail.lower():
+        raise TooLong()
+    raise Problem('Congo GPT n’a pas pu traiter cette demande.', 502)
+
+
+def read_stream(connection, answer):
+    """Lit la réponse du moteur. Produit {'t': texte}, {'r': réflexion}, puis
+    {'done': True, 'reason': 'stop'|'length', 'tokens': n, 'prompt_tokens': n, 'speed': jetons/s, 'first_ms': n}."""
+    tokens, prompt, speed, reason, started, first = 0, 0, 0.0, 'stop', time.monotonic(), None
     try:
         while True:
             line = answer.readline()
@@ -248,6 +242,7 @@ def stream(messages, think=False, max_tokens=MAX_OUTPUT):
                 continue
             if isinstance(chunk.get('usage'), dict):
                 tokens = chunk['usage'].get('completion_tokens') or tokens
+                prompt = chunk['usage'].get('prompt_tokens') or prompt
             if isinstance(chunk.get('timings'), dict):
                 speed = chunk['timings'].get('predicted_per_second') or speed
                 tokens = chunk['timings'].get('predicted_n') or tokens
@@ -267,5 +262,31 @@ def stream(messages, think=False, max_tokens=MAX_OUTPUT):
         connection.close()  # ferme aussi la génération côté moteur si le lecteur est parti
     if not speed and tokens and first:
         speed = tokens / max(0.001, time.monotonic() - first)
-    yield {'done': True, 'reason': reason, 'tokens': int(tokens), 'speed': round(float(speed), 1),
+    yield {'done': True, 'reason': reason, 'tokens': int(tokens), 'prompt_tokens': int(prompt), 'speed': round(float(speed), 1),
            'first_ms': int(((first or time.monotonic()) - started) * 1000)}
+
+
+def stream(messages, think=False, max_tokens=MAX_OUTPUT):
+    """Génère la réponse de l'assistant du site, avec sa consigne. Mêmes événements que read_stream."""
+    messages = clean(messages)
+    reserve = max_tokens + (512 if think else 0) + 260  # réponse, réflexion éventuelle, consigne et balises
+    budget = CONTEXT - reserve
+    for attempt in range(3):
+        payload = {
+            'model': 'congo-gpt', 'stream': True, 'cache_prompt': True,
+            'messages': [{'role': 'system', 'content': system_prompt()}] + fit(messages, budget),
+            'max_tokens': max_tokens + (512 if think else 0),
+            # Réglages conseillés pour Qwen3 : plus de variété quand il réfléchit, plus de netteté sinon.
+            'temperature': 0.6 if think else 0.7, 'top_p': 0.95 if think else 0.8, 'top_k': 20, 'min_p': 0.0,
+            'presence_penalty': 0.6, 'repeat_penalty': 1.05,
+            'chat_template_kwargs': {'enable_thinking': bool(think)},
+            'stream_options': {'include_usage': True},
+        }
+        try:
+            connection, answer = open_stream(payload)
+            break
+        except TooLong:
+            if attempt == 2:
+                raise
+            budget = int(budget * 0.6)  # estimation trop optimiste : on garde moins d'historique
+    yield from read_stream(connection, answer)

@@ -145,6 +145,12 @@ apps_warning() {
   "$PY" -B scripts/pki_bundle.py apps || true
 }
 
+# Prévient si un autre serveur CongoNet répond sur le même réseau : les téléphones n'en rejoignent qu'un.
+lan_warning() {
+  [ -x "$PY" ] || return 0
+  "$PY" -B congo_lan.py || true
+}
+
 show_info() {
   local ip; ip="$(lan_ip)"
   cat <<TEXT
@@ -193,6 +199,7 @@ case "${1:-}" in
     [ "$failed" = 0 ] || { echo "Un service n'a pas démarré : voir ci-dessus." >&2; exit 1; }
     show_info
     apps_warning
+    lan_warning
     ;;
   stop)
     echo "Arrêt de CongoNet"
@@ -211,6 +218,7 @@ case "${1:-}" in
     elif ia_installed; then echo "  arrêté     $(label_of ia)"
     else echo "  absent     Congo GPT : pas installé sur ce serveur (./congo ia installer)"; fi
     apps_warning
+    lan_warning
     ;;
   logs)
     mkdir -p "$LOGS"
@@ -220,6 +228,7 @@ case "${1:-}" in
     require_install
     show_info
     apps_warning
+    lan_warning
     ;;
   trust)
     # Permet à ce Mac de résoudre *.congo.cd vers lui-même et de faire
@@ -251,6 +260,16 @@ case "${1:-}" in
     shift
     "$PY" -B scripts/congochat_admin.py "$@"
     ;;
+  certificats)
+    # Machine déjà installée que les applications ne reconnaissent pas : elle reprend les
+    # certificats du serveur d'origine, puis redémarre pour les présenter.
+    require_install
+    shift
+    status=0
+    "$PY" -B scripts/pki_bundle.py adopt "$@" || status=$?
+    if [ "$status" = 0 ]; then "$0" restart
+    elif [ "$status" != 4 ]; then exit "$status"; fi
+    ;;
   ia)
     # Congo GPT : installer le moteur et le modèle, voir leur état, les retirer.
     require_install
@@ -268,7 +287,11 @@ case "${1:-}" in
         "$PY" -B scripts/ia_setup.py supprimer
         ;;
       etat) "$PY" -B scripts/ia_setup.py etat ;;
-      *) echo "Usage : ./congo ia installer | etat | supprimer" >&2; exit 2 ;;
+      cle)
+        # Clés de l'API des développeurs : creer NOM | liste | retirer IDENTIFIANT
+        shift
+        "$PY" -B scripts/congogpt_keys.py "$@" ;;
+      *) echo "Usage : ./congo ia installer | etat | supprimer | cle (creer NOM | liste | retirer IDENTIFIANT)" >&2; exit 2 ;;
     esac
     ;;
   update)
@@ -289,8 +312,11 @@ CongoNet
   ./congo info      adresse du serveur, réglages des appareils, liste des sites
   ./congo trust     macOS : naviguer sur congo.cd depuis ce serveur
   ./congo update    récupérer la dernière version depuis GitHub
-  ./congo code      commande pour installer ce serveur à l'identique sur une autre machine
+  ./congo code      code et commandes pour qu'une autre machine reprenne les certificats de ce serveur
+  ./congo certificats   sur une machine que les applications ne reconnaissent pas : reprendre les
+                    certificats du serveur d'origine (demande le code affiché par ./congo code)
   ./congo ia        Congo GPT : installer (moteur et modèle, environ 420 Mo) | etat | supprimer
+                    | cle creer NOM | cle liste | cle retirer IDENTIFIANT (clés de l'API des développeurs)
   ./congo chat      comptes CongoChat : liste | inviter NUMÉRO (compte gratuit, sans SMS) | invitations
                     | annuler NUMÉRO | code NUMÉRO (code oublié) | liberer NUMÉRO
 TEXT

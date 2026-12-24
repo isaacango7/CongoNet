@@ -249,6 +249,39 @@ class AccountsConsoleTests(unittest.TestCase):
         for name in ('compte','auth','console','www','admin','downloads'):
             self.assertEqual(self.browser.request('console.congo.cd',f'/api/projects/{project_id}/reserve',{'domain':name})[0],409)
 
+    def test_congogpt_api_keys_belong_to_their_account(self):
+        from services.congogpt import api as gpt_api
+        self.assertEqual(self.browser.request('console.congo.cd','/api/gpt/keys')[0],401)
+        self.browser.console()
+        status,data,_=self.browser.request('console.congo.cd','/api/gpt/keys')
+        self.assertEqual((status,data['keys'],data['model']),(200,[],'congo-gpt'))
+        self.assertTrue(data['base'].endswith('/v1'))
+        self.assertEqual(self.browser.request('console.congo.cd','/api/gpt/keys',{'name':''})[0],400)
+        self.assertEqual(self.browser.request('console.congo.cd','/api/gpt/keys',{'name':'Sans jeton'},csrf='faux')[0],403)
+        status,made,_=self.browser.request('console.congo.cd','/api/gpt/keys',{'name':'  Mon   application '})
+        self.assertEqual((status,made['name']),(201,'Mon application'))
+        self.assertTrue(made['key'].startswith('cgpt_') and made['key'].startswith(made['prefix']))
+        self.assertEqual(gpt_api.authenticate('Bearer '+made['key']),made['id'])
+        listed=self.browser.request('console.congo.cd','/api/gpt/keys')[1]['keys']
+        self.assertEqual([(k['id'],k['name'],k['revoked_at']) for k in listed],[(made['id'],'Mon application',None)])
+        # La clé elle-même n'est rendue qu'à la création ; la base n'en garde que l'empreinte.
+        self.assertNotIn(made['key'],json.dumps(listed))
+        with s.db() as connection:
+            self.assertNotIn(made['key'],json.dumps([tuple(row) for row in connection.execute('SELECT * FROM congogpt_keys')]))
+        # Un autre compte ne voit ni ne retire cette clé.
+        other=Browser(self.server);other.register(self.username+'k');other.console()
+        self.assertEqual(other.request('console.congo.cd','/api/gpt/keys')[1]['keys'],[])
+        self.assertEqual(other.request('console.congo.cd','/api/gpt/keys/'+made['id']+'/revoke',{})[0],404)
+        self.assertEqual(gpt_api.authenticate('Bearer '+made['key']),made['id'])
+        self.assertEqual(self.browser.request('console.congo.cd','/api/gpt/keys/'+made['id']+'/revoke',{})[0],200)
+        with self.assertRaises(gpt_api.ApiError):
+            gpt_api.authenticate('Bearer '+made['key'])
+        self.assertIsNotNone(self.browser.request('console.congo.cd','/api/gpt/keys')[1]['keys'][0]['revoked_at'])
+        # Dix clés actives au plus : la onzième est refusée, une clé retirée libère une place.
+        for index in range(gpt_api.MAX_KEYS):
+            self.assertEqual(self.browser.request('console.congo.cd','/api/gpt/keys',{'name':f'Clé {index}'})[0],201)
+        self.assertEqual(self.browser.request('console.congo.cd','/api/gpt/keys',{'name':'De trop'})[0],409)
+
     def test_domain_reservation_race(self):
         a=s.create_project(self.user,dict(name='A',description='',type='webapp'))
         b=s.create_project(self.user,dict(name='B',description='',type='webapp'))

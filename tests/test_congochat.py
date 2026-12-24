@@ -131,7 +131,8 @@ class CongoChatTests(unittest.TestCase):
         self.assertEqual(self.request('/api/auth/register', dict(data, proof='aucune'), extra=self.APP)[0], 403)
         self.assertEqual(self.request('/api/auth/register', dict(data, pin='111111'), extra=self.APP)[0], 400)
         self.assertEqual(self.request('/api/auth/register', dict(data, pin='12345'), extra=self.APP)[0], 400)
-        self.assertEqual(self.request('/api/auth/check', {'phone': '0899000111', 'country': 'cd'})[1], {'phone': '+243899000111', 'phone_text': '+243 899 000 111', 'registered': False})
+        checked = self.request('/api/auth/check', {'phone': '0899000111', 'country': 'cd'})[1]
+        self.assertEqual({key: checked[key] for key in ('phone', 'phone_text', 'registered')}, {'phone': '+243899000111', 'phone_text': '+243 899 000 111', 'registered': False})
         status, made = self.request('/api/auth/register', data, extra=self.APP)
         self.assertEqual((status, made['user']['phone'], made['user']['display_name'], made['created']), (201, '+243899000111', 'Mado', True))
         self.assertTrue(self.request('/api/auth/check', {'phone': '+243 899 000 111'})[1]['registered'])
@@ -158,8 +159,13 @@ class CongoChatTests(unittest.TestCase):
         # Sans invitation de l'administrateur, un code inventé ne crée rien ; le message dit quoi faire, et où.
         status, refused = join(invite='12345678')
         self.assertEqual(status, 403)
-        self.assertIn('Aucune invitation pour +243 899 000 222 sur ce serveur', refused['error'])
+        import congo_lan
+        self.assertIn('Aucune invitation pour +243 899 000 222 sur le serveur « ' + congo_lan.name() + ' »', refused['error'])
         self.assertIn('./congo chat inviter +243899000222', refused['error'])
+        self.assertIn('sur une autre machine', refused['error'])
+        # L'écran du code affiche le serveur auquel l'appareil est relié : la réponse de « check » le donne.
+        status, seen = self.request('/api/auth/check', {'phone': '+243 899 000 222'}, extra=browser)
+        self.assertEqual((status, seen['server']['name'], seen['registered']), (200, congo_lan.name(), False))
         number, code = phone.admin_invite('0899 000 222')
         self.assertEqual((number, len(code), code.isdigit()), ('243899000222', 8, True))
         self.assertEqual([(i['phone'], i['attempts']) for i in phone.admin_invites()], [('243899000222', 0)])

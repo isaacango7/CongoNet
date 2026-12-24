@@ -174,6 +174,9 @@ def handle(handler):
                 respond(handler, {'organizations':s.organizations(user_id)})
             elif host == 'console.congo.cd' and path == '/api/domains/available':
                 respond(handler, s.available(query.get('name',[''])[0]))
+            elif host == 'console.congo.cd' and path == '/api/gpt/keys':
+                from services.congogpt import api as gpt
+                respond(handler, {'keys': gpt.list_keys(user_id), 'base': origin('gpt.congo.cd') + '/v1', 'model': gpt.MODEL, 'maximum': gpt.MAX_KEYS})
             elif host == 'console.congo.cd' and path == '/api/events':
                 with s.db() as connection:
                     project_id = query.get('project_id', [''])[0]
@@ -207,6 +210,15 @@ def handle(handler):
                 respond(handler, {'project_id':s.create_project(user_id,data)}, 201)
             elif host == 'console.congo.cd' and path == '/api/organizations':
                 s.organization_action(user_id,data)
+                respond(handler, {'ok':True})
+            elif host == 'console.congo.cd' and path == '/api/gpt/keys':
+                from services.congogpt import api as gpt
+                s.limit('gpt-keys:' + user_id, 30)
+                card, key = gpt.create_key(user_id, data.get('name'))
+                respond(handler, dict(card, key=key), 201)  # la clé n'est donnée qu'ici, une seule fois
+            elif host == 'console.congo.cd' and re.fullmatch(r'/api/gpt/keys/[A-Za-z0-9_-]{1,40}/revoke', path):
+                from services.congogpt import api as gpt
+                gpt.revoke_key(user_id, path.split('/')[4])
                 respond(handler, {'ok':True})
             elif host == 'console.congo.cd' and re.fullmatch(r'/api/projects/[A-Za-z0-9_-]+/(update|reserve|check|publish|unpublish)',path):
                 project_id, action = path.split('/')[3:5]

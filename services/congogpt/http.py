@@ -11,6 +11,8 @@ import time
 from urllib.parse import urlsplit, unquote
 from services.platform import http as web
 from services.platform import store as s
+import congo_lan
+from . import api
 from . import engine
 
 HOST = 'gpt.congo.cd'
@@ -115,11 +117,16 @@ def handle(h):
         return False
     path = urlsplit(h.path).path
     get = h.command in ('GET', 'HEAD')
+    if path == '/v1' or path.startswith('/v1/'):
+        api.handle(h, path.rstrip('/'))  # API des développeurs : une clé à chaque appel, aucune session
+        return True
     try:
         if '..' in unquote(path).split('/'):
             raise engine.Problem('Chemin refusé.', 403)
         if get and path == '/':
             web.respond(h, (SITE / 'index.html').read_bytes(), content_type=STATIC['.html'])
+        elif get and path in ('/developpeurs', '/developers'):
+            web.respond(h, (SITE / 'developpeurs.html').read_bytes(), content_type=STATIC['.html'])
         elif get and path == '/robots.txt':
             web.respond(h, b'User-agent: *\nAllow: /\nDisallow: /api/\n', content_type='text/plain; charset=utf-8')
         elif get and re.fullmatch(r'/[A-Za-z0-9_-]+\.(js|css|svg|png|webmanifest)', path):
@@ -144,7 +151,8 @@ def handle(h):
         elif get and path == '/api/health':
             version = s.ROOT / 'dist/CongoGPT.version'
             web.respond(h, {'service': 'Congo GPT', 'network': 'CongoNet', 'ready': engine.ready(), 'model': 'Qwen3 0.6B',
-                            'max_message': engine.MAX_MESSAGE, 'android': version.read_text().strip() if version.is_file() else ''})
+                            'max_message': engine.MAX_MESSAGE, 'android': version.read_text().strip() if version.is_file() else '',
+                            'address': congo_lan.address()})
         elif h.command == 'POST' and path == '/api/chat':
             if h.headers.get('Origin', '') != origin():
                 raise engine.Problem('Origine de requête refusée.', 403)

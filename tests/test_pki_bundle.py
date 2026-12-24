@@ -299,6 +299,43 @@ class NetworkTests(Base):
         self.server = web.ThreadingHTTPServer(('127.0.0.1', 0), web.Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
+    def typed(self, pki, *arguments, keyboard=''):
+        """./congo certificats, avec ce que la personne tape au clavier."""
+        environment = {key: value for key, value in os.environ.items() if not key.startswith('CONGO_')}
+        environment.update(CONGO_PKI=str(pki), HOME=str(self.base / 'maison'))
+        return subprocess.run([sys.executable, '-B', str(SCRIPT), 'adopt', *arguments], env=environment, input=keyboard,
+                              capture_output=True, text=True, timeout=180)
+
+    def test_installed_machine_adopts_the_certificates_by_typing_only_the_code(self):
+        code = congo_pki.pretty(congo_pki.ensure_code())
+        fill(self.target)
+        own = {name: (self.target / name).read_bytes() for name in NAMES}
+        # Une faute de frappe, puis le bon code, en minuscules et sans tirets : la deuxième réponse suffit.
+        result = self.typed(self.target, self.address, keyboard='AAAAA-AAAAA-AAAAA-AAAAA\n' + code.replace('-', '').lower() + '\n')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Recommencez', result.stderr)
+        self.assertIn('Certificats du serveur d’origine installés', result.stdout)
+        self.assertIn('./congo stop', result.stdout)
+        self.assert_same_certificates()
+        kept = [path for path in self.target.iterdir() if path.name.startswith('ancien-')]
+        self.assertEqual({path.name: path.read_bytes() for path in kept[0].iterdir()}, own)
+        # Recommencer ne change plus rien, et le dit (code de sortie 4 : pas de redémarrage inutile).
+        again = self.typed(self.target, self.address, code)
+        self.assertEqual((again.returncode, 'rien à changer' in again.stdout), (4, True))
+        self.assertEqual(len([path for path in self.target.iterdir() if path.name.startswith('ancien-')]), 1)
+
+    def test_adoption_changes_nothing_without_the_right_code(self):
+        congo_pki.ensure_code()
+        fill(self.target)
+        own = {name: (self.target / name).read_bytes() for name in NAMES}
+        refused = self.typed(self.target, self.address, keyboard='AAAAA-AAAAA-AAAAA-AAAAA\n' * 3)
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn('rois codes refusés', refused.stderr)
+        gave_up = self.typed(self.target, self.address, keyboard='\n')
+        self.assertEqual(gave_up.returncode, 1)
+        self.assertEqual({name: (self.target / name).read_bytes() for name in NAMES}, own)
+        self.assertEqual([path.name for path in self.target.iterdir() if path.name.startswith('ancien-')], [])
+
 
 if __name__ == '__main__':
     unittest.main()

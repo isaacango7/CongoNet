@@ -44,11 +44,24 @@ déclarent le réseau « introuvable »**, parce qu'elles ne reconnaissent pas c
 serveur. Le serveur le signale lui-même (`./congo start`, `./congo status`,
 `./congo info`, et sur la page d'installation des téléphones).
 
-**Machine déjà installée sans le code.** Taper sur cette machine la commande
-affichée par `./congo code` : elle remplace ses certificats par ceux du serveur
+**Machine déjà installée sans le code.** Les deux machines sur le même Wi-Fi :
+
+```sh
+./congo start && ./congo code     # sur le serveur d'origine : affiche le code
+./congo update                    # sur la machine à réparer
+./congo certificats               # … puis ceci : il trouve le serveur d'origine et demande le code
+```
+
+`./congo certificats` remplace les certificats de la machine par ceux du serveur
 d'origine, range les anciens dans `~/CongoNetPKI/ancien-DATE` et redémarre les
-services. Les applications déjà installées sur les téléphones fonctionnent
-ensuite sans être réinstallées. Les navigateurs qui avaient accepté l'ancien
+services. Si le serveur d'origine n'est pas trouvé tout seul, il demande son
+adresse (affichée par `./congo code`). Les applications déjà installées sur les
+téléphones fonctionnent ensuite sans être réinstallées.
+
+**Un seul serveur allumé à la fois.** Une application garde le dernier serveur
+qu'elle a reconnu tant qu'il répond : pour que les téléphones rejoignent une
+autre machine, taper `./congo stop` sur l'ancienne. `./congo status` signale les
+autres serveurs CongoNet du réseau et dit si les applications les reconnaissent. Les navigateurs qui avaient accepté l'ancien
 certificat doivent installer le nouveau (`http://ADRESSE-DU-SERVEUR/CongoNet-CA.crt`).
 
 ## Démarrer
@@ -62,7 +75,9 @@ cd ~/CongoNet
 ./congo stop       # tout arrêter
 ./congo trust      # macOS : naviguer sur congo.cd depuis le serveur lui-même
 ./congo chat       # comptes CongoChat : liste, invitation gratuite, code oublié, numéro à libérer
-./congo ia         # Congo GPT : installer (moteur et modèle), etat, supprimer
+./congo ia         # Congo GPT : installer (moteur et modèle), etat, supprimer, cle (clés de l'API)
+./congo code       # code et commandes pour qu'une autre machine reprenne les certificats de ce serveur
+./congo certificats  # machine que les applications ne reconnaissent pas : reprendre ces certificats
 ./congo update     # récupérer la dernière version
 ```
 
@@ -303,6 +318,9 @@ Internet, avec un petit modèle de langue (Qwen3 0.6B) choisi pour une machine d
 
 - Navigateur : https://gpt.congo.cd
 - Android 9+ : [dist/CongoGPT.apk](dist/CongoGPT.apk)
+- Développeurs : API compatible OpenAI sur `https://gpt.congo.cd/v1`, guide et essai
+  en direct sur https://gpt.congo.cd/developpeurs. Une clé se crée dans la console
+  (onglet « API Congo GPT ») ou avec `./congo ia cle creer "Nom"`.
 
 `install.sh` installe le moteur et le modèle (environ 420 Mo) ; sur une machine déjà
 installée : `./congo update`, puis `./congo ia installer` et `./congo restart`.

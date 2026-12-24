@@ -22,7 +22,7 @@ import congo_web as web
 import congo_registry as registry
 import ia_setup
 from services.platform import store as s
-from services.congogpt import engine, http as gpt
+from services.congogpt import api, engine, http as gpt
 
 ORIGIN = {'Origin': 'https://gpt.congo.cd'}
 
@@ -54,7 +54,7 @@ class FakeEngine(BaseHTTPRequestHandler):
         chunks += [{'choices': [{'delta': {'role': 'assistant', 'content': None}}]},
                    {'choices': [{'delta': {'content': 'Bon'}}]}, {'choices': [{'delta': {'content': 'jour **Kinshasa**'}}]},
                    {'choices': [{'delta': {}, 'finish_reason': 'length' if data['messages'][-1]['content'] == 'long' else 'stop'}]},
-                   {'choices': [], 'usage': {'completion_tokens': 5}, 'timings': {'predicted_per_second': 41.26, 'predicted_n': 5}}]
+                   {'choices': [], 'usage': {'completion_tokens': 5, 'prompt_tokens': 7}, 'timings': {'predicted_per_second': 41.26, 'predicted_n': 5}}]
         for chunk in chunks:
             self.wfile.write(b'data: ' + json.dumps(chunk).encode() + b'\n\n')
             self.wfile.flush()
@@ -91,6 +91,7 @@ class CongoGPTTests(unittest.TestCase):
         FakeEngine.received.clear()
         FakeEngine.loading = False
         gpt._recent.clear()
+        api._recent.clear()
 
     def request(self, path, data=None, headers=None, host='gpt.congo.cd', raw=None):
         connection = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=20)
@@ -112,6 +113,130 @@ class CongoGPTTests(unittest.TestCase):
 
     def ask(self, messages, **more):
         return self.request('/api/chat', dict(messages=messages, **more), ORIGIN)
+
+    # ------------------------------------------------------------------ API des développeurs
+    def call(self, method, path, data=None, key=None, headers=None, raw=None):
+        """Un appel à l'API comme le ferait un programme : aucune origine, aucun cookie, une clé."""
+        connection = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=20)
+        send = {'Host': 'gpt.congo.cd'}
+        if data is not None or raw is not None:
+            send['Content-Type'] = 'application/json'
+        if key:
+            send['Authorization'] = 'Bearer ' + key
+        send.update(headers or {})
+        connection.request(method, path, body=raw if raw is not None else json.dumps(data).encode() if data is not None else None, headers=send)
+        answer = connection.getresponse()
+        payload = answer.read()
+        connection.close()
+        kind = answer.getheader('Content-Type') or ''
+        if 'application/json' in kind:
+            payload = json.loads(payload)
+        elif 'text/event-stream' in kind:
+            payload = [line[6:] for line in payload.decode().split('\n\n') if line.startswith('data: ')]
+            payload = [item if item == '[DONE]' else json.loads(item) for item in payload]
+        return answer.status, payload, answer
+
+    def test_api_needs_a_valid_key(self):
+        card, key = api.create_key(None, 'Essai')
+        for wrong, code in ((None, 'missing_api_key'), ('cgpt_inconnue', 'invalid_api_key'), ('autre-chose', 'invalid_api_key')):
+            status, body, _ = self.call('GET', '/v1/models', key=wrong)
+            self.assertEqual((status, body['error']['code'], body['error']['type']), (401, code, 'authentication_error'))
+            self.assertEqual(self.call('POST', '/v1/chat/completions', {'messages': [{'role': 'user', 'content': 'Bonjour'}]}, key=wrong)[0], 401)
+        self.assertEqual(FakeEngine.received, [])
+        status, body, answer = self.call('GET', '/v1/models', key=key)
+        self.assertEqual((status, [model['id'] for model in body['data']]), (200, ['congo-gpt']))
+        self.assertEqual(answer.getheader('Access-Control-Allow-Origin'), '*')
+        self.assertEqual(self.call('GET', '/v1/models/congo-gpt', key=key)[1]['context_window'], engine.CONTEXT)
+        self.assertEqual(self.call('GET', '/v1/inconnu', key=key)[1]['error']['code'], 'not_found')
+        # Une page d'un autre site du réseau peut appeler l'API : la demande préalable du navigateur passe sans clé.
+        status, _, answer = self.call('OPTIONS', '/v1/chat/completions', headers={'Origin': 'https://monsite.congo.cd', 'Access-Control-Request-Method': 'POST'})
+        self.assertEqual((status, answer.getheader('Access-Control-Allow-Origin')), (204, '*'))
+        self.assertIn('Authorization', answer.getheader('Access-Control-Allow-Headers'))
+        # Une clé retirée cesse de fonctionner tout de suite.
+        api.revoke_key(None, card['id'], anyone=True)
+        self.assertEqual(self.call('GET', '/v1/models', key=key)[0], 401)
+
+    def test_api_answers_in_one_piece(self):
+        card, key = api.create_key(None, 'Entier')
+        messages = [{'role': 'system', 'content': 'Tu réponds en une phrase.'}, {'role': 'user', 'content': [{'type': 'text', 'text': 'Bonjour'}]}]
+        status, body, _ = self.call('POST', '/v1/chat/completions', {'model': 'congo-gpt', 'messages': messages, 'temperature': 0.2, 'max_tokens': 99999, 'stop': 'FIN', 'seed': 7}, key=key)
+        self.assertEqual(status, 200, body)
+        self.assertEqual((body['object'], body['model'], body['choices'][0]['finish_reason']), ('chat.completion', 'congo-gpt', 'stop'))
+        self.assertEqual(body['choices'][0]['message'], {'role': 'assistant', 'content': 'Bonjour **Kinshasa**'})
+        self.assertEqual(body['usage'], {'prompt_tokens': 7, 'completion_tokens': 5, 'total_tokens': 12})
+        self.assertTrue(body['id'].startswith('chatcmpl-'))
+        sent = FakeEngine.received[-1]
+        # La consigne du développeur est transmise telle quelle : l'API n'ajoute pas celle du site.
+        self.assertEqual(sent['messages'], [{'role': 'system', 'content': 'Tu réponds en une phrase.'}, {'role': 'user', 'content': 'Bonjour'}])
+        self.assertEqual((sent['temperature'], sent['max_tokens'], sent['stop'], sent['seed'], sent['top_p']), (0.2, api.MAX_TOKENS, ['FIN'], 7, 0.8))
+        self.assertFalse(sent['chat_template_kwargs']['enable_thinking'])
+        # La réflexion est rendue à part.
+        status, body, _ = self.call('POST', '/v1/chat/completions', {'messages': [{'role': 'user', 'content': 'Bonjour'}], 'think': True}, key=key)
+        self.assertEqual(body['choices'][0]['message']['reasoning_content'], 'Je réfléchis.')
+        status, body, _ = self.call('POST', '/v1/chat/completions', {'messages': [{'role': 'user', 'content': 'long'}]}, key=key)
+        self.assertEqual(body['choices'][0]['finish_reason'], 'length')
+        used = [row for row in api.all_keys() if row['id'] == card['id']][0]
+        self.assertEqual((used['requests'], used['tokens']), (3, 36))
+        self.assertIsNotNone(used['last_used_at'])
+
+    def test_api_streams_in_the_common_format(self):
+        _, key = api.create_key(None, 'Flux')
+        ask = {'messages': [{'role': 'user', 'content': 'Bonjour'}], 'stream': True}
+        status, events, answer = self.call('POST', '/v1/chat/completions', ask, key=key)
+        self.assertEqual((status, answer.getheader('Content-Type')), (200, 'text/event-stream; charset=utf-8'))
+        self.assertEqual(events[-1], '[DONE]')
+        chunks = events[:-1]
+        self.assertTrue(all(chunk['object'] == 'chat.completion.chunk' and chunk['id'] == chunks[0]['id'] for chunk in chunks))
+        self.assertEqual(chunks[0]['choices'][0]['delta'], {'role': 'assistant', 'content': ''})
+        self.assertEqual(''.join(chunk['choices'][0]['delta'].get('content', '') for chunk in chunks), 'Bonjour **Kinshasa**')
+        self.assertEqual([chunk['choices'][0]['finish_reason'] for chunk in chunks], [None, None, None, 'stop'])
+        self.assertNotIn('usage', chunks[-1])
+        # Le décompte des jetons n'arrive dans le flux que s'il est demandé, dans un dernier morceau sans réponse.
+        events = self.call('POST', '/v1/chat/completions', dict(ask, think=True, stream_options={'include_usage': True}), key=key)[1]
+        self.assertEqual((events[-2]['choices'], events[-2]['usage']['total_tokens']), ([], 12))
+        self.assertEqual(events[1]['choices'][0]['delta'], {'reasoning_content': 'Je réfléchis.'})
+
+    def test_api_refuses_what_it_cannot_do(self):
+        _, key = api.create_key(None, 'Refus')
+        user = [{'role': 'user', 'content': 'Bonjour'}]
+        cases = (({'messages': []}, 400, 'invalid_messages'), ({}, 400, 'invalid_messages'),
+                 ({'messages': [{'role': 'assistant', 'content': 'Bonjour'}]}, 400, 'invalid_messages'),
+                 ({'messages': [{'role': 'robot', 'content': 'Bonjour'}]}, 400, 'invalid_role'),
+                 ({'messages': [{'role': 'user', 'content': [{'type': 'image_url', 'image_url': {'url': 'x'}}]}]}, 400, 'unsupported_content'),
+                 ({'messages': user, 'model': 'gpt-4o'}, 404, 'model_not_found'), ({'messages': user, 'n': 2}, 400, 'unsupported_n'),
+                 ({'messages': user, 'tools': [{'type': 'function'}]}, 400, 'unsupported_tools'),
+                 ({'messages': user, 'temperature': 9}, 400, 'invalid_temperature'), ({'messages': user, 'stop': ['a'] * 5}, 400, 'invalid_stop'),
+                 ({'messages': [{'role': 'user', 'content': 'mot ' * 9000}]}, 400, 'context_length_exceeded'))
+        for data, status, code in cases:
+            got, body, _ = self.call('POST', '/v1/chat/completions', data, key=key)
+            self.assertEqual((got, body['error']['code']), (status, code), data)
+        self.assertEqual(self.call('POST', '/v1/chat/completions', raw=b'{pas du json', key=key)[1]['error']['code'], 'invalid_json')
+        self.assertEqual(self.call('POST', '/v1/chat/completions', raw=b'{}', key=key, headers={'Content-Type': 'text/plain'})[0], 415)
+        self.assertEqual(FakeEngine.received, [])
+        # Moteur en cours de démarrage : 503 lisible, avec le délai avant de réessayer.
+        FakeEngine.loading = True
+        status, body, answer = self.call('POST', '/v1/chat/completions', {'messages': user}, key=key)
+        self.assertEqual((status, body['error']['code'], answer.getheader('Retry-After')), (503, 'engine_unavailable', '60'))
+
+    def test_api_limits_each_key_separately(self):
+        _, first = api.create_key(None, 'Bavarde')
+        _, second = api.create_key(None, 'Sage')
+        ask = {'messages': [{'role': 'user', 'content': 'Bonjour'}]}
+        with patch.object(api, 'RATE', 3):
+            self.assertEqual([self.call('POST', '/v1/chat/completions', ask, key=first)[0] for _ in range(4)], [200, 200, 200, 429])
+            status, body, answer = self.call('POST', '/v1/chat/completions', ask, key=first)
+            self.assertEqual((status, body['error']['code'], answer.getheader('Retry-After')), (429, 'rate_limit_exceeded', '60'))
+            self.assertEqual(self.call('POST', '/v1/chat/completions', ask, key=second)[0], 200)
+        # Le site lui-même n'est pas touché par l'API : il garde son contrôle d'origine, et l'API ne lit aucun cookie.
+        self.assertEqual(self.request('/api/chat', {'messages': ask['messages']}, {'Origin': 'https://ailleurs.congo.cd', 'Authorization': 'Bearer ' + second})[0], 403)
+
+    def test_developer_page_is_served(self):
+        status, page, answer = self.request('/developpeurs')
+        self.assertEqual((status, answer.getheader('Content-Type')), (200, 'text/html; charset=utf-8'))
+        self.assertIn(b'/dev.js', page)
+        for name in ('/dev.js', '/dev.css'):
+            self.assertEqual(self.request(name)[0], 200)
+        self.assertIn('address', self.request('/api/health')[1])
 
     def test_pages_and_files(self):
         status, page, answer = self.request('/')

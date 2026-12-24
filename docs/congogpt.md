@@ -93,10 +93,56 @@ Quand toutes les places sont prises, les demandes suivantes attendent leur tour 
 au plus, la page l'affiche) ; au-delà, le site demande de réessayer. Chaque appareil
 est limité à 30 questions par cinq minutes.
 
+## API pour les développeurs
+
+Congo GPT s'utilise depuis un programme, un site ou une application, au format des API
+de discussion les plus répandues (« compatible OpenAI ») : une bibliothèque existante
+fonctionne en changeant l'adresse et la clé.
+
+| | |
+| --- | --- |
+| Adresse | `https://gpt.congo.cd/v1` |
+| Modèle | `congo-gpt` |
+| Clé | en-tête `Authorization: Bearer cgpt_…` |
+| Guide, exemples, essai en direct | https://gpt.congo.cd/developpeurs |
+
+**Obtenir une clé.** Le développeur : https://console.congo.cd, onglet « API Congo GPT »
+(Compte Congolais requis, 10 clés actives au plus). L'administrateur du serveur, sans compte :
+
+```sh
+./congo ia cle creer "Nom de l'application"   # affiche la clé, une seule fois
+./congo ia cle liste                          # toutes les clés et leur usage
+./congo ia cle retirer IDENTIFIANT            # la clé cesse de fonctionner tout de suite
+```
+
+**Premier appel.**
+
+```sh
+curl https://gpt.congo.cd/v1/chat/completions \
+  --cacert CongoNet-CA.crt \
+  -H "Authorization: Bearer VOTRE_CLÉ" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "congo-gpt", "messages": [{"role": "user", "content": "Bonjour"}]}'
+```
+
+`GET /v1/models` liste le modèle. `POST /v1/chat/completions` accepte `messages`
+(rôles `system`, `user`, `assistant`), `stream`, `max_tokens` (512 par défaut, 2048 au
+plus), `temperature`, `top_p`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`,
+`stream_options.include_usage`, et `think` (propre à Congo GPT : le raisonnement arrive
+dans `reasoning_content`). L'API n'ajoute aucune consigne : le message `system` est celui
+du développeur. Refusés : images, `tools`, `n` supérieur à 1.
+
+Limites : 60 appels par 5 minutes et par clé ; les appels partagent la file d'attente du
+site (une réponse à la fois sur 2 cœurs). Erreurs au format
+`{"error": {"message", "type", "code"}}` : 401 clé, 400 demande, 429 débit, 503 moteur.
+
 ## Sécurité
 
 - Le moteur n'écoute que sur `127.0.0.1` : seul le serveur web de CongoNet lui parle.
 - `POST /api/chat` n'accepte que les pages de `https://gpt.congo.cd`.
+- L'API `/v1` ne lit ni cookie ni session : seule la clé compte, d'où qu'on appelle.
+  Le serveur ne garde que l'empreinte (SHA-256) de chaque clé, et des compteurs d'usage ;
+  le texte des demandes et des réponses n'est ni gardé ni journalisé.
 - Aucun texte de l'utilisateur ou du modèle n'est inséré comme HTML : la mise en
   forme construit la page élément par élément, et les liens s'ouvrent à part.
 - Les fichiers téléchargés par l'installation sont vérifiés par empreinte avant usage.
@@ -131,6 +177,9 @@ CongoNet. Le natif ajoute : copier, partager, enregistrer un fichier dans
 | --- | --- |
 | Interface (page, styles, mise en forme) | `sites/gpt/` |
 | Service web, flux de réponse | `services/congogpt/http.py` |
+| API des développeurs, clés | `services/congogpt/api.py`, `scripts/congogpt_keys.py`, `migrations/020_congogpt_api.sql` |
+| Page des développeurs | `sites/gpt/developpeurs.html`, `sites/gpt/dev.js`, `sites/gpt/dev.css` |
+| Onglet « API Congo GPT » de la console | `services/platform/app.js`, `services/platform/http.py` |
 | Dialogue avec le moteur, consigne, réglages | `services/congogpt/engine.py` |
 | Lancement du moteur | `congo_ia.py` |
 | Installation du moteur et du modèle | `scripts/ia_setup.py` |

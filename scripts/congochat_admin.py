@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import congo_lan  # noqa: E402
 from services.platform import store as s  # noqa: E402
 from services.congochat import phone  # noqa: E402
 
@@ -51,15 +52,16 @@ def main(argv):
             print(f'Valable jusqu\'au {day(time.time() + phone.INVITE_SECONDS)}, une seule fois, pour ce numéro uniquement.')
             print('La personne le saisit à la création de son compte (« J\'ai un code d\'invitation »), dans l\'application ou sur https://congochat.congo.cd.')
             print('Remettez-le en main propre : ce code atteste que ce numéro est bien le sien.')
-            here = phone.server_address()
-            print(f'Il vaut seulement sur ce serveur{" (" + here + ")" if here else ""} : le téléphone doit être relié à cette machine,')
-            print('pas à un autre serveur CongoNet du même réseau.')
+            print(f'Il vaut seulement sur ce serveur, {congo_lan.label()}.')
+            print('Sur le téléphone, l\'écran du code d\'invitation indique le serveur auquel il est relié : ce doit être le même nom.')
+            print(congo_lan.warning(congo_lan.others()), end='')
         elif command == 'invitations' and len(argv) == 2:
             invites = phone.admin_invites()
             for invite in invites:
                 print(f"{phone.pretty(invite['phone']):<20} créée le {day(invite['created_at'])}  valable jusqu'au {day(invite['expires_at'])}"
                       + (f"  {invite['attempts']} essai(s) raté(s)" if invite['attempts'] else ''))
-            print(f'{len(invites)} invitation(s) en attente.')
+            print(f'{len(invites)} invitation(s) en attente sur ce serveur, {congo_lan.label()}.')
+            print(congo_lan.warning(congo_lan.others()), end='')
         elif command == 'annuler' and len(argv) == 3:
             print(f'Invitation annulée pour {phone.pretty(phone.admin_cancel_invite(argv[2]))}.')
         elif command == 'code' and len(argv) == 3:

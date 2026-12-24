@@ -1,0 +1,43 @@
+/* Page des développeurs : même identité que Congo GPT, mise en page de documentation. */
+html, body.dev { height: auto; }
+body.dev { overflow: auto; }
+.dev-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 12px clamp(16px, 4vw, 40px); background: var(--bg); border-bottom: 1px solid var(--line); }
+.dev-brand { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font-weight: 680; letter-spacing: -.01em; }
+.dev-brand img { border-radius: 8px; }
+.dev-tag { color: var(--soft); padding-left: 12px; border-left: 1px solid var(--line); }
+.dev-key { margin-left: auto; padding: 8px 16px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); text-decoration: none; font-weight: 620; white-space: nowrap; }
+.dev-key:hover { filter: brightness(1.08); }
+.dev-page { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: clamp(20px, 4vw, 56px); max-width: 1120px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 40px) 96px; }
+.dev-nav { position: sticky; top: 61px; align-self: start; max-height: calc(100vh - 61px); overflow-y: auto; padding: 28px 0; display: flex; flex-direction: column; gap: 2px; }
+.dev-nav a { padding: 7px 12px; border-radius: 9px; color: var(--soft); text-decoration: none; font-size: 14.5px; line-height: 1.35; }
+.dev-nav a:hover { background: var(--hover); color: var(--ink); }
+.dev-nav a.on { background: var(--accent-soft); color: var(--accent); font-weight: 620; }
+.dev-main { min-width: 0; padding-top: 36px; max-width: 46rem; }
+.dev-main .md h2 { margin-top: 2.4em; padding-top: .4em; scroll-margin-top: 76px; font-size: 1.5rem; }
+.dev-main .md > h2:first-child { margin-top: 0; font-size: 2.1rem; letter-spacing: -.03em; }
+.dev-main .md h3 { scroll-margin-top: 76px; }
+.dev-main .md > h2:first-child + p { font-size: 1.1rem; color: var(--soft); }
+/* Essai en direct */
+.try { margin: 14px 0 0; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--side); display: flex; flex-direction: column; gap: 12px; }
+.try label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--soft); }
+.try input[type=password], .try input[type=text], .try textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; }
+.try textarea { min-height: 84px; resize: vertical; line-height: 1.5; }
+.try input:focus-visible, .try textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.try-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.try-row label { flex-direction: row; align-items: center; gap: 8px; color: var(--ink); }
+.try-row input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
+.try-send { margin-left: auto; padding: 9px 20px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 620; }
+.try-send:disabled { opacity: .55; cursor: default; }
+.try-out { min-height: 56px; padding: 14px 16px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.try-out:empty::before { content: 'La réponse s’écrira ici.'; color: var(--faint); }
+.try-note { margin: 0; font-size: 13.5px; color: var(--soft); }
+.try-note.bad { color: var(--danger); font-weight: 600; }
+@media (max-width: 860px) {
+  .dev-page { grid-template-columns: minmax(0, 1fr); }
+  .dev-nav { position: static; max-height: none; flex-direction: row; flex-wrap: wrap; padding: 16px 0 0; }
+  .dev-nav a { background: var(--field); }
+  .dev-tag { display: none; }
+}
+/* Tableaux de référence : un nom de champ ne se coupe pas en deux, le tableau défile de côté sur un petit écran. */
+.dev-main .md-table td code, .dev-main .md-table th code { overflow-wrap: normal; word-break: normal; white-space: nowrap; }
+.dev-main .md-table td:last-child { min-width: 13em; }
