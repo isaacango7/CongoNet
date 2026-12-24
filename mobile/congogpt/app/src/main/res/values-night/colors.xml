@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fond">#0E141C</color>
+    <color name="texte">#E7ECF3</color>
+    <color name="texte_secondaire">#A3AEBD</color>
+    <color name="texte_discret">#6F7B8B</color>
+</resources>

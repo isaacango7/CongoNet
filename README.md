@@ -1,8 +1,8 @@
 # CongoNet
 
 Réseau local autonome : DNS, HTTPS, recherche, comptes, console développeur,
-MyTube, le navigateur **CongoSearch** et la messagerie **CongoChat**.
-Les services fonctionnent sans accès à Internet. Python 3.11+ ; quatre dépendances,
+MyTube, le navigateur **CongoSearch**, la messagerie **CongoChat** et l'assistant
+**Congo GPT**. Les services fonctionnent sans accès à Internet. Python 3.11+ ; quatre dépendances,
 versions fixées dans `requirements.txt`.
 
 ## Installer sur une machine (une commande)
@@ -62,6 +62,7 @@ cd ~/CongoNet
 ./congo stop       # tout arrêter
 ./congo trust      # macOS : naviguer sur congo.cd depuis le serveur lui-même
 ./congo chat       # comptes CongoChat : liste, invitation gratuite, code oublié, numéro à libérer
+./congo ia         # Congo GPT : installer (moteur et modèle), etat, supprimer
 ./congo update     # récupérer la dernière version
 ```
 
@@ -184,6 +185,10 @@ qui ne présente pas la preuve correcte est refusé.
 | `CONGO_HTTP_PORT` | `80` | Page d’installation des applications en HTTP simple ; `0` pour la désactiver |
 | `CONGO_DISCOVERY_PORT` | `24300` | Port UDP par lequel les applications Android trouvent le serveur |
 | `CONGOCHAT_COUNTRY` | `243` | Indicatif appliqué aux numéros CongoChat saisis sans indicatif |
+| `CONGO_IA_PORT` | `8640` | Port local du moteur de Congo GPT (jamais ouvert au réseau) |
+| `CONGO_IA_THREADS` | un par cœur physique, 8 au plus | Fils de calcul du moteur |
+| `CONGO_IA_SLOTS` | `1`, ou `2` à partir de 4 cœurs | Réponses calculées en même temps ; les suivantes attendent leur tour |
+| `CONGO_IA_CTX` | `4096` | Mémoire de travail par discussion, en jetons |
 | `CONGO_REGISTRY_PORT` | `8443` | Registre ; fournir aussi au Web et au robot si modifié |
 | `CONGO_INDEX_PATH` | `data/sites.json` | Index partagé Web/robot/worker ; chemin alternatif pour tests |
 | `CONGO_DNS_PORT` | `53` | DNS UDP |
@@ -248,6 +253,11 @@ CDN, police, API ou service cloud n'est téléchargé à l'exécution. Pour une 
 sans Internet, télécharger les wheels adaptés à la machine cible puis installer avec
 `pip install --no-index --find-links=CHEMIN -r requirements.txt`.
 
+Congo GPT est le plus gros téléchargement (environ 420 Mo : moteur et modèle). Pour
+installer sans lui : `CONGO_SANS_IA=1` devant la commande d'installation ; il s'ajoute
+plus tard avec `./congo ia installer`. Sur une machine sans Internet, copier le dossier
+`ia/` d'une machine de même système et de même processeur.
+
 ## Limites actuelles
 
 La connexion compte → console est une intégration réservée aux deux services CongoNet,
@@ -259,7 +269,8 @@ pour choisir un autre compte. Elle n’isole pas les cookies de tout le navigate
 Pas encore de MFA, récupération autonome de mot de passe, transfert de propriétaire,
 hébergement de code ni navigateur natif. Un opérateur local peut réinitialiser un
 compte avec le script documenté. La gateway HTTP couvre GET/HEAD/POST/PUT/PATCH/DELETE/OPTIONS,
-avec corps de requête limité à 2 Mio et réponse à 8 Mio ; pas de WebSocket ni streaming.
+avec corps de requête limité à 2 Mio et réponse à 8 Mio ; pas de WebSocket ni streaming
+pour ces sites hébergés (Congo GPT, service du réseau, répond lui en flux).
 Le contrôle CongoNet Ready porte sur la preuve, le manifeste et les ressources HTML directes
 de l’accueil, pas sur toutes les dépendances JavaScript/CSS transitives.
 Les services Chat et Files sont encore des présentations. Le PDF reste la feuille
@@ -284,6 +295,21 @@ Le service est intégré à `congo_web.py` ; aucun serveur supplémentaire à la
 Sources : `sites/chat` (interface), `services/congochat` (serveur),
 `mobile/congochat` (Android), `desktop/congochat-mac` (macOS).
 
+## Congo GPT
+
+Assistant du réseau, sur le modèle des assistants de discussion connus : on pose une
+question, la réponse s'écrit mot à mot. Il tourne entièrement sur le serveur, sans
+Internet, avec un petit modèle de langue (Qwen3 0.6B) choisi pour une machine de 8 Go.
+
+- Navigateur : https://gpt.congo.cd
+- Android 9+ : [dist/CongoGPT.apk](dist/CongoGPT.apk)
+
+`install.sh` installe le moteur et le modèle (environ 420 Mo) ; sur une machine déjà
+installée : `./congo update`, puis `./congo ia installer` et `./congo restart`.
+Fonctions, réglages, mesures et limites : [guide Congo GPT](docs/congogpt.md).
+Sources : `sites/gpt` (interface), `services/congogpt` (serveur), `congo_ia.py` et
+`scripts/ia_setup.py` (moteur), `mobile/congogpt` (Android).
+
 ## Navigateur CongoSearch
 
 Navigateur Android du réseau : [dist/CongoSearch.apk](dist/CongoSearch.apk)
@@ -307,6 +333,7 @@ Les outils de compilation ne sont pas fournis.
   commande Xcode).
 - **CongoSearch Android** : `sh scripts/build_congosearch.sh`, mêmes outils que
   CongoChat Android.
+- **Congo GPT Android** : `sh scripts/build_congogpt.sh`, mêmes outils.
 
 Les APK sont signées avec la clé `~/.android/debug.keystore` : la conserver pour
 que les mises à jour s'installent par-dessus les versions existantes.

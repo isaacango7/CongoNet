@@ -10,6 +10,8 @@
 #               fonctionnent alors sans autre réglage. Sur le serveur d'origine,
 #               « ./congo code » affiche la commande complète. Sans eux : de
 #               nouveaux certificats sont créés.
+#   CONGO_SANS_IA=1   ne pas installer Congo GPT (moteur et modèle, environ
+#               420 Mo à télécharger). Plus tard : ./congo ia installer
 set -euo pipefail
 
 REPO="isaacango7/CongoNet"
@@ -148,6 +150,15 @@ if [ "$authority_before" != aucune ] && [ "$authority_before" != "$(authority_ma
       ./congo restart </dev/null || echo "Redémarrage à faire à la main : cd \"$TARGET\" && ./congo restart" >&2
       ;;
   esac
+fi
+
+# 5. Congo GPT : le moteur et le modèle de l'assistant. Le reste du réseau s'en passe très bien.
+if [ "${CONGO_SANS_IA:-}" = 1 ]; then
+  echo "Congo GPT laissé de côté (CONGO_SANS_IA=1). Plus tard : ./congo ia installer"
+else
+  step "Congo GPT : moteur et modèle (environ 420 Mo)"
+  .venv/bin/python -B scripts/ia_setup.py installer \
+    || echo "Congo GPT n'a pas pu être installé ; le reste de CongoNet fonctionne. Réessayer : cd \"$TARGET\" && ./congo ia installer" >&2
 fi
 
 cat <<TEXT

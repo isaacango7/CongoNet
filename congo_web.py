@@ -62,12 +62,15 @@ HTTP_PORT = int(os.environ.get("CONGO_HTTP_PORT", "80"))
 INSTALL_FILES = {
     "/CongoChat.apk": ("dist/CongoChat.apk", "application/vnd.android.package-archive"),
     "/CongoSearch.apk": ("dist/CongoSearch.apk", "application/vnd.android.package-archive"),
+    "/CongoGPT.apk": ("dist/CongoGPT.apk", "application/vnd.android.package-archive"),
     "/CongoNet-CA.crt": ("CongoNet-CA.crt", "application/x-x509-ca-cert"),
 }
 INSTALL_APPS = (
     ("CongoChat", "Messages, appels audio et vidéo, groupes et statuts. Votre compte, c’est votre numéro de téléphone."),
     ("CongoSearch", "Le navigateur du réseau : les sites en .cd s’ouvrent directement et les certificats CongoNet sont déjà reconnus."),
+    ("CongoGPT", "Congo GPT, l’assistant du réseau : posez une question, demandez un texte, un tableau ou du code. Il répond sans Internet."),
 )
+INSTALL_NAMES = {"CongoGPT": "Congo GPT"}
 INSTALL_HEAD = """<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0A66D8"><title>Installer CongoNet</title><style>
 *{box-sizing:border-box}body{margin:0;font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#0C1826;color:#EAF1FA}
@@ -81,7 +84,7 @@ h3{margin:26px 0 0;font-size:18px}ol{margin:6px 0 0;padding-left:22px;color:#C9D
 .more{color:#8FA3BC;font-size:15px;margin-top:26px}.more a{color:#9CC4FF}
 .warn{background:#3A2A08;border:2px solid #FFC928;color:#FFE9A8}.warn h2{color:#FFC928}.warn p{color:#FFE9A8;margin:0}.warn code{font-size:15px}
 </style></head><body><header><div><h1>Installer CongoNet sur ce téléphone</h1>
-<p>Deux applications, aucun réglage : une fois installées, elles trouvent le réseau toutes seules dès que le téléphone est sur ce Wi-Fi.</p></div></header><main>"""
+<p>Aucun réglage : une fois installées, les applications trouvent le réseau toutes seules dès que le téléphone est sur ce Wi-Fi.</p></div></header><main>"""
 INSTALL_FOOT = """<h3>Comment faire</h3><ol>
 <li>Appuyez sur « Télécharger ». Si le navigateur prévient que ce type de fichier peut être dangereux, choisissez « Télécharger quand même ».</li>
 <li>Ouvrez le fichier téléchargé. Si Android le demande, autorisez l’installation depuis votre navigateur.</li>
@@ -106,7 +109,8 @@ def install_page():
         detail = "Android 9 ou plus récent, %s Ko" % format(round(apk.stat().st_size / 1024), ",d").replace(",", " ")
         if version.is_file():
             detail = "Version %s, %s" % (html.escape(version.read_text().strip()), detail)
-        cards.append('<article><h2>%s</h2><p>%s</p><a class="get" href="/%s.apk" download>Télécharger %s</a><small>%s</small></article>' % (name, text, name, name, detail))
+        title = INSTALL_NAMES.get(name, name)
+        cards.append('<article><h2>%s</h2><p>%s</p><a class="get" href="/%s.apk" download>Télécharger %s</a><small>%s</small></article>' % (title, text, name, title, detail))
     return (INSTALL_HEAD + "".join(cards) + INSTALL_FOOT).encode()
 
 
@@ -296,6 +300,7 @@ def load_sites():
             ('Compte Congolais','compte.congo.cd','/','Créer votre adresse @congo.cd et gérer vos comptes.','Compte'),
             ('CongoNet Console','console.congo.cd','/','Créer, vérifier et publier un projet CongoNet.','Développeurs'),
             ('CongoChat — Messagerie et appels CongoNet','congochat.congo.cd','/','CongoChat est la messagerie de CongoNet pour les discussions privées, les conversations de groupe, le partage de photos, vidéos et fichiers, ainsi que les appels audio et vidéo. Connectez-vous avec Compte Congolais et échangez sur le réseau local, sans dépendre de l’Internet extérieur.','Communication'),
+            ('Congo GPT — Assistant du réseau CongoNet','gpt.congo.cd','/','Congo GPT répond à vos questions, écrit des textes, des tableaux et du code. Il fonctionne sur le serveur du réseau, sans Internet.','Assistant'),
             ('MyTube','mytube.congo.cd','/','Découvrir les vidéos et les créateurs CongoNet.','Vidéo'),
             ('MyTube Studio','mytube.congo.cd','/studio','Gérer votre chaîne, vos vidéos et vos playlists.','Vidéo'),
             ('Publier sur MyTube','mytube.congo.cd','/upload','Envoyer une vidéo ou un Short et choisir une miniature.','Vidéo'),
@@ -1794,6 +1799,9 @@ class Handler(
         from services.congochat.http import handle as handle_congochat
         if handle_congochat(self):
             return True
+        from services.congogpt.http import handle as handle_congogpt
+        if handle_congogpt(self):
+            return True
         from services.mytube.http import handle as handle_mytube
         if handle_mytube(self):
             return True
@@ -2175,6 +2183,7 @@ def run_server():
     print("")
     print("💬 https://chat.congo.cd")
     print("🎬 https://mytube.congo.cd")
+    print("✨ https://gpt.congo.cd")
     print("📁 https://files.congo.cd")
     print("")
     print(f"🔐 HTTPS actif :{PORT}")
@@ -2198,6 +2207,9 @@ def run_server():
     start_mytube_worker()
     from services.congochat.worker import start as start_congochat_worker
     start_congochat_worker()
+    # Congo GPT : dès que le moteur est prêt, il lit sa consigne une fois pour toutes.
+    from services.congogpt import engine as congogpt_engine
+    threading.Thread(target=congogpt_engine.wait_until_ready, daemon=True, name="congogpt-demarrage").start()
 
     try:
 

@@ -1,0 +1,11 @@
+{
+  "name": "Congo GPT",
+  "short_name": "Congo GPT",
+  "description": "L’assistant du réseau CongoNet.",
+  "lang": "fr",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#0B5FD8",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

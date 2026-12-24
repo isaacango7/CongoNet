@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_nom">Congo GPT</string>
+
+    <!-- Écran natif affiché quand le serveur CongoNet ne répond pas -->
+    <string name="erreur_titre">Connexion au réseau CongoNet impossible</string>
+    <string name="erreur_texte">Connectez votre téléphone au Wi-Fi du réseau CongoNet. L\'application trouve le serveur toute seule : aucun réglage à faire.</string>
+    <string name="erreur_recherche">Recherche du serveur CongoNet…</string>
+    <string name="erreur_introuvable">Serveur CongoNet introuvable sur ce réseau. Nouvel essai automatique.</string>
+    <string name="erreur_certificat">Le certificat du serveur n\'est pas reconnu.</string>
+    <string name="reessayer">Réessayer</string>
+    <string name="adresse_bouton">Saisir l\'adresse du serveur</string>
+    <string name="adresse_titre">Adresse du serveur CongoNet</string>
+    <string name="adresse_texte">Normalement inutile : l\'application trouve le serveur toute seule. Si elle n\'y arrive pas, saisissez l\'adresse affichée sur le serveur par la commande « ./congo info ». Laissez vide pour revenir à la recherche automatique.</string>
+    <string name="adresse_exemple">Exemple : 192.168.1.10</string>
+    <string name="adresse_valider">Enregistrer</string>
+    <string name="adresse_annuler">Annuler</string>
+    <string name="adresse_invalide">Cette adresse n\'est pas valide. Exemple : 192.168.1.10</string>
+
+    <!-- Boutons de la page : copier, partager, enregistrer -->
+    <string name="copie">Copié</string>
+    <string name="partager">Partager</string>
+    <string name="enregistre">Enregistré dans Téléchargements/Congo GPT : %1$s</string>
+    <string name="enregistrement_impossible">Enregistrement impossible sur ce téléphone.</string>
+    <string name="lien_impossible">Aucune application ne peut ouvrir ce lien.</string>
+</resources>

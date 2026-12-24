@@ -108,7 +108,8 @@ def apps():
     strangers = congo_pki.unknown_to_apps()
     if not strangers:
         return
-    names = ' et '.join(name[:-4] for name in strangers)
+    names = [name[:-4] for name in strangers]
+    names = names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' et ' + names[-1]
     print('')
     print(f'ATTENTION : {names} ne reconnaîtront pas ce serveur.')
     print('Sur les téléphones, elles afficheront « réseau CongoNet introuvable », même si les')

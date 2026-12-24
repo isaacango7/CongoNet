@@ -106,7 +106,7 @@ def initialize():
         connection.execute('PRAGMA journal_mode=WAL')
     os.chmod(registry.DATABASE, 0o600)
     with db(True) as connection:
-        for domain, name in [('compte.congo.cd', 'Compte Congolais'), ('auth.congo.cd', 'CongoNet Identity'), ('console.congo.cd', 'CongoNet Console'), ('mytube.congo.cd', 'MyTube'), ('congochat.congo.cd', 'CongoChat')]:
+        for domain, name in [('compte.congo.cd', 'Compte Congolais'), ('auth.congo.cd', 'CongoNet Identity'), ('console.congo.cd', 'CongoNet Console'), ('mytube.congo.cd', 'MyTube'), ('congochat.congo.cd', 'CongoChat'), ('gpt.congo.cd', 'Congo GPT')]:
             connection.execute('''INSERT OR IGNORE INTO services
                 (domain,name,type,category,scheme,host,port,status,indexable,system,owner_type,created_at,updated_at)
                 VALUES (?,?,'system','Infrastructure','https','127.0.0.1',443,'active',0,1,'system',?,?)''',
@@ -115,6 +115,7 @@ def initialize():
         connection.execute("UPDATE services SET indexable=1,category='Compte',description='Compte Congolais : identité et sessions du réseau.' WHERE domain='compte.congo.cd' AND system=1")
         connection.execute("UPDATE services SET indexable=1,category='Développeurs',description='CongoNet Console : projets et publication du réseau.' WHERE domain='console.congo.cd' AND system=1")
         connection.execute("UPDATE services SET indexable=1,category='Communication',description='CongoChat : messagerie privée CongoNet pour les discussions individuelles et de groupe, le partage de médias et les appels audio et vidéo via votre compte congolais, même sans Internet extérieur.' WHERE domain='congochat.congo.cd' AND system=1")
+        connection.execute("UPDATE services SET indexable=1,category='Assistant',description='Congo GPT : assistant du réseau CongoNet pour poser des questions, écrire des textes, des tableaux et du code, sans Internet.' WHERE domain='gpt.congo.cd' AND system=1")
         connection.execute("UPDATE services SET name='MyTube (ancienne adresse)',indexable=0 WHERE domain='video.congo.cd' AND system=1")
         connection.execute("UPDATE services SET indexable=0 WHERE domain='registry.congo.cd' AND system=1")
 

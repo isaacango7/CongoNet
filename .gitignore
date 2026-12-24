@@ -30,3 +30,6 @@ code-installation.txt
 # Produits intermédiaires des applications
 dist/*.app/
 dist/.*-build/
+
+# Congo GPT : moteur et modèle, téléchargés ou compilés sur place
+ia/

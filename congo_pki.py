@@ -40,7 +40,7 @@ ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ23456789'
 CODE_LENGTH = 20  # 30^20, soit environ 98 bits
 PRIVATE = {'congonet-ca.key', 'congo-platform.key', 'congo-oidc-signing.pem'}
 # Applications Android distribuées par le serveur : chacune embarque l'autorité à laquelle elle fait confiance.
-APPS = ('CongoChat.apk', 'CongoSearch.apk')
+APPS = ('CongoChat.apk', 'CongoSearch.apk', 'CongoGPT.apk')
 
 
 class WrongCode(Exception):

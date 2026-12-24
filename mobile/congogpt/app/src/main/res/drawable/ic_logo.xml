@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logo complet (carré arrondi, éclat, étoile) : reprise de sites/gpt/favicon.svg pour l'écran natif. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M26,0H82A26,26 0,0 1,108 26V82A26,26 0,0 1,82 108H26A26,26 0,0 1,0 82V26A26,26 0,0 1,26 0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="108"
+                android:endY="108"
+                android:startColor="#1F86FF"
+                android:endColor="#0A3FA8" />
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M50,30C52,47 60,55 77,58C60,61 52,69 50,86C48,69 40,61 23,58C40,55 48,47 50,30Z" />
+    <path
+        android:fillColor="#FFC21A"
+        android:pathData="M79,19L81.7,26.28L89.46,26.6L83.37,31.42L85.47,38.9L79,34.6L72.53,38.9L74.63,31.42L68.54,26.6L76.3,26.28Z" />
+</vector>

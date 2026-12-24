@@ -32,7 +32,7 @@ class InstallDoorTests(unittest.TestCase):
         status, headers, body = self.get('/')
         self.assertEqual((status, headers['Content-Type']), (200, 'text/html; charset=utf-8'))
         page = body.decode()
-        for name in ('CongoChat', 'CongoSearch'):
+        for name in ('CongoChat', 'CongoSearch', 'CongoGPT'):
             self.assertEqual(f'href="/{name}.apk"' in page, (web.ROOT / 'dist' / f'{name}.apk').is_file())
 
     def test_only_the_applications_and_the_public_certificate_are_served(self):
