@@ -52,7 +52,7 @@ cd ~/CongoNet
 ./congo logs       # journaux en direct
 ./congo stop       # tout arrêter
 ./congo trust      # macOS : naviguer sur congo.cd depuis le serveur lui-même
-./congo chat       # comptes CongoChat : liste, code oublié, numéro à libérer
+./congo chat       # comptes CongoChat : liste, invitation gratuite, code oublié, numéro à libérer
 ./congo update     # récupérer la dernière version
 ```
 
@@ -261,7 +261,8 @@ principal de publication de la console.
 
 Messagerie du réseau : discussions, groupes, appels audio et vidéo, statuts et fil.
 La même interface sert le navigateur, Android et Mac. Un compte = un numéro de
-téléphone, vérifié sur la carte SIM par l’application Android, et un code secret à
+téléphone, vérifié sur la carte SIM par l’application Android (un SMS) ou attesté par
+un code d’invitation gratuit (`./congo chat inviter NUMÉRO`), et un code secret à
 6 chiffres ; `./congo chat` administre les comptes.
 
 - Navigateur : https://congochat.congo.cd

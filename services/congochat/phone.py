@@ -10,6 +10,7 @@ Un compte CongoChat = un numéro de téléphone + un code secret à 6 chiffres.
 """
 import os
 import re
+import secrets
 from services.platform import store as s
 
 SESSION = 365 * 86400
@@ -107,9 +108,9 @@ def device_name(data, agent=''):
     value = data.get('device')
     if isinstance(value, str) and value.strip():
         return re.sub(r'[\x00-\x1f]', ' ', value.strip())[:60]
-    browser = next((name for mark, name in (('CongoChat-Mac', 'Application Mac'), ('Edg/', 'Edge'), ('Firefox/', 'Firefox'), ('Chrome/', 'Chrome'), ('Safari/', 'Safari')) if mark in agent), 'Navigateur')
+    browser = next((name for mark, name in (('CongoChat-Mac', 'Application Mac'), ('CongoChatAndroid', 'Application Android'), ('Edg/', 'Edge'), ('Firefox/', 'Firefox'), ('Chrome/', 'Chrome'), ('Safari/', 'Safari')) if mark in agent), 'Navigateur')
     system = next((name for mark, name in (('Android', 'Android'), ('iPhone', 'iPhone'), ('iPad', 'iPad'), ('Mac OS', 'Mac'), ('Windows', 'Windows'), ('Linux', 'Linux')) if mark in agent), '')
-    return browser if browser == 'Application Mac' or not system else f'{browser} sur {system}'
+    return browser if browser.startswith('Application ') or not system else f'{browser} sur {system}'
 
 
 def open_device(c, user, name, kind):
@@ -136,17 +137,45 @@ def check(data):
     return {'phone': '+' + number, 'phone_text': pretty(number), 'registered': bool(known)}
 
 
-def register(data):
-    """Création du compte par l'application Android, une fois le numéro vérifié sur le téléphone."""
+INVITE_SECONDS = 7 * 86400   # durée de validité d'un code d'invitation
+INVITE_TRIES = 5             # erreurs tolérées avant que le code soit annulé
+
+
+def invite_code(value):
+    digits = re.sub(r'\D', '', value) if isinstance(value, str) else ''
+    if len(digits) != 8:
+        raise s.Problem('Le code d’invitation contient 8 chiffres.')
+    return digits
+
+
+def check_invite(number, value):
+    """Le code d'invitation remis par l'administrateur pour ce numéro. Cinq erreurs l'annulent."""
+    code = invite_code(value)
+    with s.db() as c:
+        row = c.execute('SELECT code_hash,expires_at,attempts FROM congochat_invites WHERE phone=?', (number,)).fetchone()
+    usable = bool(row) and row['expires_at'] > s.now() and row['attempts'] < INVITE_TRIES
+    if s.verify_password(row['code_hash'] if usable else s.DUMMY_HASH, code) and usable:
+        return
+    if usable:
+        with s.db(True) as c:
+            c.execute('UPDATE congochat_invites SET attempts=attempts+1 WHERE phone=?', (number,))
+    raise s.Problem('Code d’invitation incorrect ou expiré pour ce numéro. Demandez-en un nouveau à l’administrateur de votre réseau.', 403)
+
+
+def register(data, kind='android', agent=''):
+    """Création du compte, une fois le numéro prouvé : par l'application Android sur le téléphone
+    (carte SIM ou SMS), ou par un code d'invitation de l'administrateur, que le serveur vérifie ici."""
     from . import store as f
     number = normalize(data.get('phone', ''), data.get('country', ''))
     proof = data.get('proof')
-    if proof not in ('sim', 'sms'):
+    if proof not in ('sim', 'sms', 'invite'):
         raise s.Problem('Le numéro doit être vérifié sur le téléphone.', 403)
     name = s.text(data, 'name', 1, 60)
     code = pin(data)
     link = data.get('link_username')
     s.limit('congochat-register:' + number, 6, 3600)
+    if proof == 'invite':
+        check_invite(number, data.get('invite'))
     encoded = s.hash_password(code)
     linked = None
     if isinstance(link, str) and link.strip():
@@ -168,12 +197,15 @@ def register(data):
             else:
                 user = s.uid()
                 c.execute('INSERT INTO users VALUES (?,?,?,?,?,?,?)', (user, 't' + number, name, '', '!', 'fr', s.now()))
-            c.execute('INSERT INTO congochat_phones VALUES (?,?,?,?,?)', (user, number, encoded, proof, s.now()))
+            if proof == 'invite' and c.execute('DELETE FROM congochat_invites WHERE phone=?', (number,)).rowcount != 1:
+                raise s.Problem('Ce code d’invitation vient d’être utilisé.', 409)  # un code ne sert qu'une fois
+            # « admin » : numéro attesté par l'administrateur du réseau (code d'invitation).
+            c.execute('INSERT INTO congochat_phones VALUES (?,?,?,?,?)', (user, number, encoded, 'admin' if proof == 'invite' else proof, s.now()))
             f.ensure_profile(c, user)
             if not linked:
                 c.execute('UPDATE congochat_profiles SET display_name=? WHERE user_id=?', (name, user))
             s.audit(c, user, 'congochat.phone.registered', detail=proof)
-            token = open_device(c, user, device_name(data), 'android')
+            token = open_device(c, user, device_name(data, agent), kind)
             return {'token': token, 'user': f.profile(c, user, user), 'created': True}
     except s.sqlite3.IntegrityError:
         raise s.Problem('Ce numéro a déjà un compte CongoChat.', 409)
@@ -337,4 +369,34 @@ def admin_release(raw):
         # L'identifiant interne dérivé du numéro est rendu, lui aussi, au vrai titulaire.
         c.execute("UPDATE users SET username=? WHERE id=? AND username=?", ('ancien-' + s.uid()[:12].lower(), row['user_id'], 't' + number))
         s.audit(c, row['user_id'], 'congochat.phone.released')
+    return number
+
+
+def admin_invite(raw):
+    """Code d'invitation pour un numéro que l'administrateur sait appartenir à la personne : création de compte
+    gratuite, sans SMS. Valable 7 jours, une seule fois ; un nouveau code remplace le précédent."""
+    number = normalize(raw)
+    code = '%08d' % secrets.randbelow(10 ** 8)
+    encoded = s.hash_password(code)
+    with s.db(True) as c:
+        if c.execute('SELECT 1 FROM congochat_phones WHERE phone=?', (number,)).fetchone():
+            raise s.Problem('Ce numéro a déjà un compte CongoChat. Pour un code secret oublié : ./congo chat code ' + pretty(number), 409)
+        c.execute('DELETE FROM congochat_invites WHERE expires_at<=?', (s.now(),))
+        c.execute('INSERT OR REPLACE INTO congochat_invites VALUES (?,?,?,?,0)', (number, encoded, s.now(), s.now() + INVITE_SECONDS))
+        c.execute('DELETE FROM login_limits WHERE bucket=?', (s.digest('congochat-register:' + number),))
+    return number, code
+
+
+def admin_invites():
+    """Invitations en attente (les codes eux-mêmes ne sont pas conservés)."""
+    with s.db(True) as c:
+        c.execute('DELETE FROM congochat_invites WHERE expires_at<=?', (s.now(),))
+        return [dict(row) for row in c.execute('SELECT phone,created_at,expires_at,attempts FROM congochat_invites ORDER BY created_at')]
+
+
+def admin_cancel_invite(raw):
+    number = normalize(raw)
+    with s.db(True) as c:
+        if c.execute('DELETE FROM congochat_invites WHERE phone=?', (number,)).rowcount != 1:
+            raise s.Problem('Aucune invitation en attente pour ce numéro.', 404)
     return number

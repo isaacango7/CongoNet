@@ -37,6 +37,13 @@
     const onEnter = (button, ...fields) => { for (const f of fields) f.input.addEventListener('keydown', e => { if (e.key === 'Enter') button.click(); }); };
     const other = () => h('button', { class: 'btn ghost', type: 'button', text: 'Changer de numéro', onclick: start });
     let proving = null;
+    // Code d'invitation : l'administrateur du réseau atteste le numéro, le serveur vérifie le code. Gratuit, sans SMS.
+    const inviteField = focus => field('Code d’invitation', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 11, placeholder: '8 chiffres', focus });
+    const join = async (request, code) => {
+      if (code.replace(/\D/g, '').length !== 8) throw new Error('Le code d’invitation contient 8 chiffres.');
+      CC.signedIn(await api('/api/auth/register', { phone: request.phone, pin: request.pin, name: request.name, proof: 'invite', invite: code,
+        link_username: request.link_username, link_password: request.link_password }));
+    };
 
     // Ordinateur, Mac : le compte existe déjà, créé sur le téléphone.
     function webLogin() {
@@ -47,8 +54,25 @@
       step(h('h2', { text: 'CongoChat' }),
         h('p', { class: 'muted', text: message || 'Connectez-vous avec votre numéro de téléphone et votre code secret.' }),
         phone.node, pin.node, go,
-        h('p', { class: 'muted small', text: 'Pas encore de compte ? Créez-le dans l’application CongoChat pour Android : elle vérifie votre numéro sur votre carte SIM.' }),
+        h('p', { class: 'muted small', text: 'Pas encore de compte ? Créez-le dans l’application CongoChat pour Android, qui vérifie votre numéro sur votre carte SIM, ou ici avec un code d’invitation.' }),
+        h('button', { class: 'btn ghost', type: 'button', text: 'Créer un compte avec un code d’invitation', onclick: webJoin }),
         h('a', { class: 'link', href: '/download', text: 'Télécharger CongoChat pour Android et Mac' }));
+    }
+
+    // Ordinateur, iPhone : pas de carte SIM à interroger, le compte se crée avec un code d'invitation.
+    function webJoin() {
+      const phone = field('Votre numéro de téléphone', { type: 'tel', autocomplete: 'tel', placeholder: '+243 812 345 678', maxlength: 24, focus: true });
+      const go = h('button', { class: 'btn big', type: 'button', text: 'Continuer', onclick: () => busy(go, async () => {
+        if (phone.input.value.replace(/\D/g, '').length < 7) throw new Error('Saisissez votre numéro de téléphone, avec l’indicatif du pays.');
+        const info = await api('/api/auth/check', { phone: phone.input.value });
+        if (info.registered) { webLogin(); fail(info.phone_text + ' a déjà un compte CongoChat : connectez-vous avec son code secret.'); return; }
+        create({ sub: -1, phone: info.phone, text: info.phone_text }, true);
+      }) });
+      onEnter(go, phone);
+      step(h('h2', { text: 'Créer un compte' }),
+        h('p', { class: 'muted', text: 'Demandez un code d’invitation à l’administrateur de votre réseau CongoNet pour votre numéro : c’est gratuit.' }),
+        phone.node, go,
+        h('button', { class: 'btn ghost', type: 'button', text: 'J’ai déjà un compte', onclick: webLogin }));
     }
 
     // Téléphone : choisir une carte SIM, ou saisir le numéro de l'une d'elles.
@@ -102,25 +126,29 @@
         other());
     }
 
-    function create(account) {
+    function create(account, invited) {
       const name = field('Votre nom', { type: 'text', maxlength: 60, autocomplete: 'name', placeholder: 'Nom affiché à vos contacts', focus: true });
       const pin = pinField('Choisissez un code secret'), again = pinField('Répétez le code');
       const oldUser = field('Ancien identifiant', { type: 'text', maxlength: 42, autocomplete: 'off', autocapitalize: 'none', placeholder: 'nom@congo.cd' });
       const oldPass = field('Ancien mot de passe', { type: 'password', maxlength: 256, autocomplete: 'off' });
       const old = h('div', { class: 'login-old', hidden: true }, oldUser.node, oldPass.node);
       const toggle = h('button', { class: 'btn ghost', type: 'button', text: 'J’avais un compte avec identifiant', onclick: () => { old.hidden = !old.hidden; if (!old.hidden) oldUser.input.focus(); } });
+      const invite = invited ? inviteField() : null;
       const go = h('button', { class: 'btn big', type: 'button', text: 'Créer mon compte', onclick: () => busy(go, async () => {
         if (!name.input.value.trim()) throw new Error('Indiquez votre nom.');
         if (!/^\d{6}$/.test(pin.input.value)) throw new Error('Le code secret doit contenir 6 chiffres.');
         if (pin.input.value !== again.input.value) throw new Error('Les deux codes ne sont pas identiques.');
-        await register(account, { mode: 'register', sub: account.sub, phone: account.phone, pin: pin.input.value, name: name.input.value.trim(),
-          link_username: old.hidden ? '' : oldUser.input.value.trim(), link_password: old.hidden ? '' : oldPass.input.value });
+        const request = { mode: 'register', sub: account.sub, phone: account.phone, pin: pin.input.value, name: name.input.value.trim(),
+          link_username: old.hidden ? '' : oldUser.input.value.trim(), link_password: old.hidden ? '' : oldPass.input.value };
+        if (invite) await join(request, invite.input.value); else await register(account, request);
       }) });
-      onEnter(go, again);
+      onEnter(go, invite || again);
       step(h('h2', { text: 'Créer votre compte' }),
         h('p', { class: 'muted', text: account.text + ' n’a pas encore de compte CongoChat.' }),
         name.node, pin.node, again.node,
-        h('p', { class: 'muted small', text: 'Ce code vous sera demandé pour ouvrir votre compte sur un autre appareil. Ne le donnez à personne.' }),
+        h('p', { class: 'muted small', text: 'Ce code secret vous sera demandé pour ouvrir votre compte sur un autre appareil. Ne le donnez à personne.' }),
+        invite && invite.node,
+        invite && h('p', { class: 'muted small', text: 'Le code à 8 chiffres que l’administrateur de votre réseau vous a remis pour ce numéro.' }),
         old, go, toggle, other());
     }
 
@@ -129,12 +157,32 @@
       let result = null;
       try { result = await CC.nativeAuth(request); } catch (e) { if (!e.unverified) throw e; }
       if (result) { CC.signedIn(result); return; }
+      prove(account, request);
+    }
+
+    // Deux preuves possibles : un SMS envoyé à soi-même (payant), ou un code d'invitation de l'administrateur (gratuit).
+    function prove(account, request) {
       const waiting = h('p', { class: 'login-wait', hidden: true }, CC.spinner(), h('span', { text: 'En attente du SMS… Envoyez-le, puis revenez ici.' }));
       const open = h('button', { class: 'btn big', type: 'button', text: 'Ouvrir ma messagerie', onclick: () => { fail(''); proving = { account, request, waiting }; CC.native.phoneVerify(account.sub, account.phone); } });
       step(h('h2', { text: 'Ce numéro est-il le vôtre ?' }),
         h('p', { class: 'muted', text: 'Pour le prouver, envoyez-vous un SMS. CongoChat le prépare ; appuyez sur Envoyer dans votre messagerie, puis revenez ici. S’il arrive sur ce téléphone, ' + account.text + ' est bien votre numéro.' }),
         h('p', { class: 'muted small', text: 'Coût : un SMS au tarif de votre opérateur. Avec deux cartes SIM, envoyez-le depuis celle qui porte ce numéro.' }),
-        open, waiting, other());
+        open, waiting,
+        h('p', { class: 'muted small', text: 'Pas de crédit ? L’administrateur de votre réseau CongoNet peut vous remettre un code d’invitation : c’est gratuit.' }),
+        h('button', { class: 'btn ghost', type: 'button', text: 'J’ai un code d’invitation', onclick: () => invitation(account, request) }),
+        other());
+    }
+
+    function invitation(account, request) {
+      proving = null;
+      const code = inviteField(true);
+      const go = h('button', { class: 'btn big', type: 'button', text: 'Créer mon compte', onclick: () => busy(go, () => join(request, code.input.value)) });
+      onEnter(go, code);
+      step(h('h2', { text: 'Code d’invitation' }),
+        h('p', { class: 'muted', text: 'Entrez le code à 8 chiffres que l’administrateur de votre réseau CongoNet vous a remis pour ' + account.text + '.' }),
+        code.node, go,
+        h('button', { class: 'btn ghost', type: 'button', text: 'Vérifier plutôt par SMS', onclick: () => prove(account, request) }),
+        other());
     }
     CC.on('native:verify', async data => {
       if (!proving) return;

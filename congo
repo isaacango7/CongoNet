@@ -243,7 +243,8 @@ CongoNet
   ./congo trust     macOS : naviguer sur congo.cd depuis ce serveur
   ./congo update    récupérer la dernière version depuis GitHub
   ./congo code      commande pour installer ce serveur à l'identique sur une autre machine
-  ./congo chat      comptes CongoChat : liste | code NUMÉRO (code oublié) | liberer NUMÉRO
+  ./congo chat      comptes CongoChat : liste | inviter NUMÉRO (compte gratuit, sans SMS) | invitations
+                    | annuler NUMÉRO | code NUMÉRO (code oublié) | liberer NUMÉRO
 TEXT
     ;;
 esac

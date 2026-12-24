@@ -172,12 +172,18 @@ def handle(h):
             web.respond(h, phone.check(json_body(h)))
             return True
         if h.command == 'POST' and path == '/api/auth/register':
-            # Un compte se crée seulement depuis l'application Android, qui vérifie le numéro sur la carte SIM.
-            # Un navigateur envoie toujours « Origin » : sa demande est refusée.
-            if origin or not app.startswith('android/'):
-                raise s.Problem('Créez votre compte depuis l’application CongoChat pour Android : elle vérifie votre numéro sur la carte SIM.', 403)
+            # Deux façons de créer un compte :
+            # - l'application Android, qui prouve le numéro sur la carte SIM (un navigateur envoie toujours
+            #   « Origin » : sa demande est refusée) ;
+            # - un code d'invitation remis par l'administrateur du réseau, que le serveur vérifie lui-même,
+            #   donc accepté de n'importe quel appareil.
+            data = json_body(h)
+            native = app.startswith('android/') and not origin
+            if not native and data.get('proof') != 'invite':
+                raise s.Problem('Créez votre compte depuis l’application CongoChat pour Android, qui vérifie votre numéro sur la carte SIM, ou avec un code d’invitation de l’administrateur de votre réseau.', 403)
             s.limit('congochat-register-ip:' + h.client_address[0], 20, 3600)
-            result = phone.register(json_body(h))
+            agent = h.headers.get('User-Agent', '')
+            result = phone.register(data, 'android' if native or 'CongoChatAndroid/' in agent else 'web', agent)
             web.respond(h, result, 201, set_cookies=[media_cookie(result['token'])])
             return True
         if h.command == 'POST' and path == '/api/auth/login':

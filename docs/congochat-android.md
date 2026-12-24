@@ -43,6 +43,10 @@ Une mise à jour doit être signée avec la même clé, sinon Android la refuse.
 | `Phone`, `SmsProofReceiver` | Numéros des cartes SIM, preuve du numéro par SMS envoyé à soi-même, création du compte et connexion, envoi du répertoire |
 | `cd.congo.net.CongoNet`, `Relay` (`mobile/common`) | Trouve le serveur CongoNet sur le Wi-Fi et y fait passer les pages : aucun réglage DNS sur le téléphone |
 
+Avec un code d'invitation (`./congo chat inviter NUMÉRO`), la preuve n'est pas faite par le
+téléphone : la page envoie elle-même le code au serveur, qui le vérifie. Aucun code natif
+n'intervient, donc l'application 1.1.0 déjà installée le propose sans mise à jour.
+
 Seul `congochat.congo.cd` s'ouvre dans l'application ; tout autre lien part dans le
 navigateur du téléphone.
 

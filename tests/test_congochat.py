@@ -143,6 +143,74 @@ class CongoChatTests(unittest.TestCase):
             c.execute("DELETE FROM congochat_devices WHERE user_id=?", (made['user']['id'],))
             c.execute("DELETE FROM congochat_phones WHERE user_id=?", (made['user']['id'],))
 
+    def test_invitation_code_creates_an_account_without_sms(self):
+        from services.congochat import phone
+        import os
+        port = os.environ.get('CONGO_WEB_PORT')
+        origin = 'https://congochat.congo.cd' + (':' + port if port and port != '443' else '')
+        browser = {'Origin': origin, 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'}
+        data = {'phone': '+243 899 000 222', 'pin': self.PIN, 'name': 'Invitée', 'proof': 'invite'}
+        join = lambda extra=browser, **more: self.request('/api/auth/register', dict(data, **more), extra=extra)
+        def forget_limits():
+            with s.db(True) as c:
+                c.execute('DELETE FROM login_limits')
+        forget_limits()
+        # Sans invitation de l'administrateur, un code inventé ne crée rien.
+        self.assertEqual(join(invite='12345678')[0], 403)
+        number, code = phone.admin_invite('0899 000 222')
+        self.assertEqual((number, len(code), code.isdigit()), ('243899000222', 8, True))
+        self.assertEqual([(i['phone'], i['attempts']) for i in phone.admin_invites()], [('243899000222', 0)])
+        with s.db() as c:
+            self.assertNotIn(code, c.execute('SELECT code_hash FROM congochat_invites').fetchone()[0])  # seule l'empreinte est gardée
+        # Le code ne vaut que pour ce numéro, et doit être exact.
+        self.assertEqual(join(phone='+243899000333', invite=code)[0], 403)
+        self.assertEqual(join(invite='%08d' % ((int(code) + 1) % 10 ** 8))[0], 403)
+        self.assertEqual(join(invite='1234')[0], 400)
+        self.assertEqual(self.request('/api/auth/check', {'phone': '+243899000222'})[1]['registered'], False)
+        # Depuis un navigateur (iPhone, ordinateur), sans application ni SMS ; espaces tolérés dans le code.
+        status, made = join(invite=code[:4] + ' ' + code[4:])
+        self.assertEqual((status, made['user']['phone'], made['user']['display_name'], made['created']), (201, '+243899000222', 'Invitée', True))
+        self.assertEqual([(d['name'], d['kind']) for d in self.request('/api/devices', token=made['token'])[1]['devices']], [('Safari sur iPhone', 'web')])
+        self.assertEqual([a['proof'] for a in phone.admin_accounts() if a['phone'] == '243899000222'], ['admin'])
+        # Usage unique, puis connexion ordinaire par le code secret.
+        self.assertEqual(phone.admin_invites(), [])
+        self.assertEqual(join(invite=code)[0], 403)
+        self.assertEqual(self.request('/api/auth/login', {'phone': '+243899000222', 'pin': self.PIN})[0], 200)
+        with self.assertRaises(s.Problem):
+            phone.admin_invite('+243899000222')  # ce numéro a déjà un compte
+        # Les autres preuves restent réservées à l'application Android.
+        self.assertEqual(join(phone='+243899000777', proof='sms')[0], 403)
+        # Dans l'application Android, la page crée le compte elle-même : appareil reconnu comme tel.
+        _, code = phone.admin_invite('+243899000333')
+        inside = dict(browser, **{'User-Agent': 'Mozilla/5.0 (Linux; Android 11; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/83.0 Mobile Safari/537.36 CongoChatAndroid/1.1.0'})
+        status, second = join(extra=inside, phone='+243899000333', invite=code)
+        self.assertEqual(status, 201, second)
+        self.assertEqual([(d['name'], d['kind']) for d in self.request('/api/devices', token=second['token'])[1]['devices']], [('Application Android', 'android')])
+        # Cinq erreurs annulent le code : même le bon ne passe plus.
+        forget_limits()
+        _, code = phone.admin_invite('+243899000444')
+        for _ in range(phone.INVITE_TRIES):
+            self.assertEqual(join(phone='+243899000444', invite='%08d' % ((int(code) + 7) % 10 ** 8))[0], 403)
+        self.assertEqual(join(phone='+243899000444', invite=code)[0], 403)
+        # Un nouveau code remplace l'ancien ; un code expiré ou annulé ne vaut plus rien.
+        _, fresh = phone.admin_invite('+243899000444')
+        with s.db(True) as c:
+            c.execute('UPDATE congochat_invites SET expires_at=? WHERE phone=?', (s.now() - 1, '243899000444'))
+        self.assertEqual(join(phone='+243899000444', invite=fresh)[0], 403)
+        self.assertEqual(phone.admin_invites(), [])
+        _, last = phone.admin_invite('+243899000444')
+        self.assertEqual(phone.admin_cancel_invite('0899000444'), '243899000444')
+        self.assertEqual(join(phone='+243899000444', invite=last)[0], 403)
+        with self.assertRaises(s.Problem):
+            phone.admin_cancel_invite('+243899000444')
+        self.assertEqual(self.request('/api/auth/check', {'phone': '+243899000444'})[1]['registered'], False)
+        with s.db(True) as c:
+            for user in (made['user']['id'], second['user']['id']):
+                c.execute('DELETE FROM congochat_tokens WHERE user_id=?', (user,))
+                c.execute('DELETE FROM congochat_devices WHERE user_id=?', (user,))
+                c.execute('DELETE FROM congochat_phones WHERE user_id=?', (user,))
+            c.execute('DELETE FROM login_limits')
+
     def test_login_needs_the_secret_code_and_devices_are_listed(self):
         self.assertEqual(self.request('/api/auth/login', {'phone': self.a['phone'], 'pin': '000001'})[0], 403)
         self.assertEqual(self.request('/api/auth/login', {'phone': '+243810000000', 'pin': self.PIN})[0], 403)

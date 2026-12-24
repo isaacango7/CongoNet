@@ -17,7 +17,10 @@ Un compte CongoChat, c'est un numéro de téléphone et un code secret à 6 chif
 Aucun service extérieur n'intervient : pas d'opérateur partenaire, pas de passerelle
 SMS, pas d'Internet.
 
-**Créer son compte (application Android uniquement)**
+Deux façons de créer son compte : sur le téléphone, qui prouve lui-même son numéro
+(un SMS), ou avec un **code d'invitation** remis par l'administrateur du réseau (gratuit).
+
+**Créer son compte dans l'application Android**
 
 1. L'application liste les cartes SIM du téléphone et leurs numéros (permission
    « Téléphone »). On en choisit une, ou on saisit le numéro si la carte ne l'indique pas.
@@ -31,6 +34,27 @@ SMS, pas d'Internet.
      Coût : un SMS, une seule fois.
 3. On choisit son nom et un **code secret à 6 chiffres**. Le serveur crée le compte.
 
+**Créer son compte avec un code d'invitation (gratuit, sans SMS)**
+
+Pour qui n'a pas de crédit, pas de carte SIM dans l'appareil, ou pas d'Android (iPhone,
+ordinateur).
+
+1. L'administrateur vérifie en personne que le numéro est bien celui du demandeur, puis
+   tape sur le serveur `./congo chat inviter +243812345678`. La commande affiche un code
+   à 8 chiffres.
+2. La personne saisit ce code à la création de son compte :
+   - dans l'application Android, à l'écran « Ce numéro est-il le vôtre ? », bouton
+     « J'ai un code d'invitation » ;
+   - dans un navigateur, sur https://congochat.congo.cd, bouton « Créer un compte avec un
+     code d'invitation ».
+3. Le serveur vérifie le code et crée le compte.
+
+Règles du code : il ne vaut que pour le numéro indiqué, une seule fois, pendant 7 jours ;
+cinq erreurs l'annulent ; une nouvelle invitation remplace l'ancienne. Le serveur n'en
+garde qu'une empreinte : le code n'est affiché qu'une fois, au moment de l'invitation.
+Ici c'est l'administrateur qui répond du numéro, pas le téléphone : le code se remet en
+main propre.
+
 **Se connecter ensuite**
 
 - Autre téléphone, ordinateur, Mac : numéro + code secret.
@@ -40,8 +64,10 @@ SMS, pas d'Internet.
 
 **Ce qui empêche de prendre le numéro de quelqu'un d'autre**
 
-- Le serveur refuse toute création de compte venant d'un navigateur : seule
-  l'application, après la preuve du numéro, peut créer un compte.
+- Sans code d'invitation, le serveur refuse toute création de compte venant d'un
+  navigateur : seule l'application, après la preuve du numéro, peut créer un compte.
+- Avec un code d'invitation, c'est le serveur qui vérifie : le code est lié au numéro,
+  et seul l'administrateur peut en émettre.
 - Un numéro = un compte. Un numéro déjà inscrit ne peut pas être réinscrit, et sans son
   code secret personne n'entre dans le compte (8 essais par quart d'heure et par numéro).
 - Limite assumée : la preuve est faite par l'application, pas par le serveur. Quelqu'un
@@ -54,7 +80,10 @@ SMS, pas d'Internet.
 **Administration** (sur le serveur)
 
 ```sh
-./congo chat liste                    # comptes inscrits
+./congo chat liste                    # comptes inscrits, avec la preuve du numéro (carte SIM, SMS, invitation)
+./congo chat inviter +243812345678    # code d'invitation : compte gratuit, sans SMS
+./congo chat invitations              # invitations en attente
+./congo chat annuler +243812345678    # annuler l'invitation de ce numéro
 ./congo chat code +243812345678       # code oublié : nouveau code, appareils déconnectés
 ./congo chat liberer +243812345678    # numéro pris par quelqu'un d'autre : le rendre libre
 ```
@@ -152,5 +181,6 @@ avec identifiant » relie le numéro à l'ancien compte, qui garde ses discussio
   simple ; en dessous de la version 80, un message demande de mettre à jour
   « Android System WebView ».
 - La vérification par SMS suppose que le téléphone peut s'envoyer un SMS (crédit,
-  réseau mobile). Sans carte SIM, pas de création de compte.
+  réseau mobile). Sans crédit ou sans carte SIM, le compte se crée avec un code
+  d'invitation.
 - Pas d'application iPhone ; Safari sur iPhone peut utiliser la version navigateur.
