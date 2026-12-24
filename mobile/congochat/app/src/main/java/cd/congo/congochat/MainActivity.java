@@ -2,6 +2,7 @@ package cd.congo.congochat;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Context;
@@ -51,6 +52,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -68,6 +70,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
+
+import cd.congo.net.CongoNet;
 
 /**
  * Coquille de CongoChat : un WebView plein écran sur https://congochat.congo.cd/ et rien d'autre à l'écran.
@@ -112,8 +116,12 @@ public class MainActivity extends Activity {
     private TextView errorText;
     private TextView errorDetail;
     private Button retryButton;
+    private Button serverButton;
 
     private boolean failed;
+    /** Les pages passent par le relais CongoNet (réglé une fois, avant la première page). */
+    private boolean routed;
+    private final CongoNet.Listener congoNetListener = this::onCongoNetState;
     private String retryUrl = Api.BASE + "/";
     private ConnectivityManager.NetworkCallback networkCallback;
 
@@ -174,6 +182,7 @@ public class MainActivity extends Activity {
 
         // Activité recréée par le système : l'intent d'origine a déjà été traité.
         String fragment = state == null ? fragmentOf(getIntent()) : "";
+        CongoNet.get(this).addListener(congoNetListener);
         load(Api.BASE + "/" + (fragment.isEmpty() ? "" : "#" + fragment));
         askNotifications();
     }
@@ -228,6 +237,7 @@ public class MainActivity extends Activity {
             pageReady = false;
             foreground = false;
         }
+        CongoNet.get(this).removeListener(congoNetListener);
         handler.removeCallbacksAndMessages(null);
         watchNetwork(false);
         if (fileCallback != null) {
@@ -392,6 +402,20 @@ public class MainActivity extends Activity {
         detailParams.topMargin = dp(18);
         errorBox.addView(errorDetail, detailParams);
 
+        // Dernier recours si la recherche automatique échoue (Wi-Fi qui isole les appareils, par exemple).
+        serverButton = new Button(this);
+        serverButton.setText(R.string.adresse_bouton);
+        serverButton.setAllCaps(false);
+        serverButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        serverButton.setBackgroundColor(Color.TRANSPARENT);
+        serverButton.setStateListAnimator(null);
+        serverButton.setMinHeight(dp(48));
+        serverButton.setMinimumHeight(dp(48));
+        serverButton.setOnClickListener(v -> askServer());
+        LinearLayout.LayoutParams serverParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        serverParams.topMargin = dp(6);
+        errorBox.addView(serverButton, serverParams);
+
         // Défilant : sur un petit écran couché, le bouton doit rester atteignable.
         errorScroll = new ScrollView(this);
         errorScroll.setFillViewport(true);
@@ -413,6 +437,7 @@ public class MainActivity extends Activity {
         errorTitle.setTextColor(getColor(R.color.texte));
         errorText.setTextColor(getColor(R.color.texte_secondaire));
         errorDetail.setTextColor(getColor(R.color.texte_discret));
+        serverButton.setTextColor(getColor(R.color.accent));
     }
 
     private void setupWindow() {
@@ -495,11 +520,62 @@ public class MainActivity extends Activity {
         retryUrl = url;
         watchNetwork(false);
         showCover(false);
-        web.loadUrl(url);
+        if (routed) {
+            web.loadUrl(url);
+        } else {
+            // Première page : les pages passent d'abord par le relais CongoNet, qui trouve le serveur.
+            CongoNet.get(this).routeWebViews(() -> {
+                routed = true;
+                if (!failed) {
+                    web.loadUrl(retryUrl);
+                }
+            });
+        }
     }
 
     private void retry() {
+        CongoNet.get(this).retry();
         load(retryUrl);
+    }
+
+    /** Adresse du serveur saisie à la main (celle qu'affiche « ./congo info ») ; vide : retour à la recherche automatique. */
+    private void askServer() {
+        CongoNet net = CongoNet.get(this);
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789.:"));
+        input.setHint(R.string.adresse_exemple);
+        input.setText(net.manualServer());
+        FrameLayout box = new FrameLayout(this);
+        box.setPadding(dp(22), dp(4), dp(22), 0);
+        box.addView(input);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.adresse_titre)
+                .setMessage(R.string.adresse_texte)
+                .setView(box)
+                .setNegativeButton(R.string.adresse_annuler, null)
+                .setPositiveButton(R.string.adresse_valider, (dialog, which) -> {
+                    String value = input.getText().toString().trim();
+                    if (!value.isEmpty() && !value.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}(:[0-9]{1,5})?")) {
+                        Toast.makeText(this, R.string.adresse_invalide, Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    errorDetail.setText(R.string.erreur_recherche);
+                    net.setManualServer(value);  // relance la recherche ; la page se recharge dès que le serveur répond
+                })
+                .show();
+    }
+
+    /** Serveur retrouvé pendant l'écran d'erreur : la page se recharge toute seule. */
+    private void onCongoNetState(CongoNet.State state) {
+        if (!failed) {
+            return;
+        }
+        if (state == CongoNet.State.CONNECTED && foreground) {
+            load(retryUrl);
+        } else {
+            errorDetail.setText(state == CongoNet.State.SEARCHING ? R.string.erreur_recherche : R.string.erreur_introuvable);
+        }
     }
 
     /** Serveur injoignable : écran natif à la place de la page d'erreur du WebView. */
@@ -511,7 +587,9 @@ public class MainActivity extends Activity {
         pageReady = false;
         boolean internal = Api.isHost(url, Api.HOST) || Api.isHost(url, Api.ACCOUNT_HOST);
         retryUrl = internal ? url.toString() : Api.BASE + "/";
-        errorDetail.setText(detail == null ? "" : detail);
+        CongoNet.State network = CongoNet.get(this).state();
+        errorDetail.setText(network == CongoNet.State.CONNECTED ? (detail == null ? "" : detail)
+                : getString(network == CongoNet.State.SEARCHING ? R.string.erreur_recherche : R.string.erreur_introuvable));
         Log.w(Notices.TAG, "Page injoignable : " + (url == null ? "" : url.getHost()) + " — " + detail);
         showCover(true);
         watchNetwork(true);
@@ -1112,6 +1190,22 @@ public class MainActivity extends Activity {
             }
         } else if (request == REQ_CHOOSER_CAMERA) {
             openChooser();
+        } else if (request == Phone.REQ_SIMS) {
+            emit("sims", Phone.sims(getApplicationContext()));
+        } else if (request == Phone.REQ_CONTACTS) {
+            Phone.syncContacts(getApplicationContext());
         }
+    }
+
+    /** Remet un résultat natif à l'interface : window.CongoChat.native(nom, données). Rien si la page n'est pas CongoChat. */
+    static void emit(String name, JSONObject data) {
+        Phone.later(() -> {
+            MainActivity activity = instance;
+            if (activity == null || activity.web == null || !Api.isAppUrl(activity.pageUrl)) {
+                return;
+            }
+            activity.web.evaluateJavascript("window.CongoChat&&window.CongoChat.native&&window.CongoChat.native("
+                    + JSONObject.quote(name) + "," + data + ")", null);
+        });
     }
 }

@@ -149,6 +149,57 @@ final class Bridge {
         activity.runOnUiThread(() -> CallService.speaker(app, on));
     }
 
+    // ------------------------------------------------------------------ numéro de téléphone et contacts
+    // Les réponses arrivent dans la page par window.CongoChat.native(nom, données).
+
+    /** Cartes SIM du téléphone et leurs numéros → « sims ». `ask` : demander la permission si elle manque. */
+    @JavascriptInterface
+    public void phoneSims(boolean ask) {
+        if (!trusted("phoneSims")) {
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            if (ask && !Phone.canReadSims(app)) {
+                activity.requestPermissions(Phone.simPermissions(), Phone.REQ_SIMS);
+            } else {
+                MainActivity.emit("sims", Phone.sims(app));
+            }
+        });
+    }
+
+    /** Prouve que `number` (+243…) est bien un numéro de ce téléphone, par un SMS envoyé à soi-même → « verify ». */
+    @JavascriptInterface
+    public void phoneVerify(int sub, String number) {
+        if (!trusted("phoneVerify")) {
+            return;
+        }
+        MainActivity.emit("verify", Phone.startProof(activity, sub, number));
+    }
+
+    /** Création du compte ou connexion → « auth ». {"mode":"register"|"login","sub":1,"phone":"+243…","pin":"…","name":"…"} */
+    @JavascriptInterface
+    public void phoneAuth(String request) {
+        if (!trusted("phoneAuth")) {
+            return;
+        }
+        Phone.auth(app, request);
+    }
+
+    /** Envoie le répertoire au serveur pour retrouver les contacts qui ont CongoChat → « contacts ». */
+    @JavascriptInterface
+    public void contactsSync(boolean ask) {
+        if (!trusted("contactsSync")) {
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            if (ask && !Phone.has(app, android.Manifest.permission.READ_CONTACTS)) {
+                activity.requestPermissions(new String[]{android.Manifest.permission.READ_CONTACTS}, Phone.REQ_CONTACTS);
+            } else {
+                Phone.syncContacts(app);
+            }
+        });
+    }
+
     /** {"version":"1.0.0","sdk":35} : version de l'application et niveau d'API d'Android. */
     @JavascriptInterface
     public String appInfo() {

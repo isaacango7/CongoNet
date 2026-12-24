@@ -9,7 +9,6 @@ import tempfile
 import threading
 import time
 import unittest
-from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 import sys
@@ -18,7 +17,6 @@ import congo_web as web
 import congo_registry as registry
 from services.platform import store as s
 from services.congochat import store as f
-from test_accounts_console import Browser
 
 
 class CongoChatTests(unittest.TestCase):
@@ -65,24 +63,24 @@ class CongoChatTests(unittest.TestCase):
         c.close()
         return (r.status, value, r) if full else (r.status, value)
 
-    def login(self, browser):
-        """Un nouvel appareil du même compte : échange d'un code Compte Congolais contre un jeton CongoChat."""
-        verifier = s.uid() + s.uid()
-        status, value, _ = browser.request('compte.congo.cd', '/api/account/authorize', {'audience': 'congochat.congo.cd', 'state': s.digest(s.uid()), 'challenge': s.digest(verifier)})
-        self.assertEqual(status, 200, value)
-        self.assertTrue(value['redirect'].startswith('https://congochat.congo.cd/callback?'))
-        code = parse_qs(urlsplit(value['redirect']).query)['code'][0]
-        status, result, response = self.request('/api/token', {'code': code, 'verifier': verifier}, full=True)
+    APP = {'X-CongoChat-App': 'android/test'}
+    PIN = '482915'
+
+    def login(self, account, pin=None, extra=None):
+        """Un nouvel appareil du même compte (web ou Mac) : numéro + code secret."""
+        status, result, response = self.request('/api/auth/login', {'phone': account['phone'], 'pin': pin or self.PIN}, extra=extra, full=True)
         self.assertEqual(status, 200, result)
-        self.assertEqual(self.request('/api/token', {'code': code, 'verifier': verifier})[0], 403)
         self.cookie = response.getheader('Set-Cookie')
         return result
 
-    def account(self):
-        browser = Browser(self.server)
-        name = 'cc' + s.uid().replace('_', '').replace('-', '').lower()[:12]
-        info = browser.register(name)
-        return dict(id=info['user']['user_id'], username=name), self.login(browser)['token'], browser
+    def account(self, name='Compte de test'):
+        """Compte créé comme le fait l'application Android, une fois le numéro vérifié sur la carte SIM."""
+        CongoChatTests.counter = getattr(CongoChatTests, 'counter', 0) + 1
+        number = '+24381%07d' % (int(time.time() * 1000) % 1000000 * 10 + CongoChatTests.counter % 10)
+        status, result = self.request('/api/auth/register', {'phone': number, 'proof': 'sim', 'pin': self.PIN, 'name': name, 'device': 'Téléphone de test'}, extra=self.APP)
+        self.assertEqual(status, 201, result)
+        user = result['user']
+        return dict(id=user['id'], username=user['username'], phone=number), result['token'], None
 
     def thread(self, group=False):
         data = {'usernames': [self.b['username']] + ([self.c['username']] if group else []), 'group': group, 'title': 'Équipe'}
@@ -109,7 +107,7 @@ class CongoChatTests(unittest.TestCase):
         status, value = self.request('/api/upload?thread=' + tid + '&client=cookie-media-1&name=photo.jpg', token=self.at, raw=b'photo', extra={'Content-Type': 'image/jpeg'})
         self.assertEqual(status, 201, value)
         mid = value['message']['id']
-        fresh = self.login(self.ab)
+        fresh = self.login(self.a)
         self.assertIn('HttpOnly', self.cookie)
         self.assertIn('SameSite=Strict', self.cookie)
         cookie = {'Cookie': self.cookie.split(';')[0]}
@@ -119,8 +117,103 @@ class CongoChatTests(unittest.TestCase):
         self.assertEqual(self.request('/api/messages', {'thread_id': tid, 'body': 'x', 'client_id': 'cookie-post-1'}, extra=cookie)[0], 401)
         self.assertEqual(self.request('/api/logout', {}, fresh['token'])[0], 200)
         self.assertEqual(self.request('/api/sync', token=fresh['token'])[0], 401)
-        self.ab.request('compte.congo.cd', '/api/account/logout', {})
+        # Déconnecter un appareil ne touche pas les autres.
+        self.assertEqual(self.request('/api/sync?cursor=-1', token=self.at)[0], 200)
+        # L'ancienne connexion par Compte Congolais n'existe plus.
+        self.assertEqual(self.request('/api/token', {'code': 'x' * 20, 'verifier': 'y' * 40})[0], 401)
+
+    # ------------------------------------------------------------ numéro de téléphone
+    def test_account_is_created_only_by_the_android_app(self):
+        data = {'phone': '0899 000 111', 'country': 'cd', 'proof': 'sim', 'pin': self.PIN, 'name': 'Mado'}
+        # Un navigateur (en-tête Origin) ou un client sans la marque de l'application ne crée pas de compte.
+        self.assertEqual(self.request('/api/auth/register', data)[0], 403)
+        self.assertEqual(self.request('/api/auth/register', data, extra=dict(self.APP, Origin='https://congochat.congo.cd'))[0], 403)
+        self.assertEqual(self.request('/api/auth/register', dict(data, proof='aucune'), extra=self.APP)[0], 403)
+        self.assertEqual(self.request('/api/auth/register', dict(data, pin='111111'), extra=self.APP)[0], 400)
+        self.assertEqual(self.request('/api/auth/register', dict(data, pin='12345'), extra=self.APP)[0], 400)
+        self.assertEqual(self.request('/api/auth/check', {'phone': '0899000111', 'country': 'cd'})[1], {'phone': '+243899000111', 'phone_text': '+243 899 000 111', 'registered': False})
+        status, made = self.request('/api/auth/register', data, extra=self.APP)
+        self.assertEqual((status, made['user']['phone'], made['user']['display_name'], made['created']), (201, '+243899000111', 'Mado', True))
+        self.assertTrue(self.request('/api/auth/check', {'phone': '+243 899 000 111'})[1]['registered'])
+        # Un numéro = un compte : même une application qui mentirait ne reprend pas un numéro déjà inscrit.
+        self.assertEqual(self.request('/api/auth/register', dict(data, phone='+243899000111', pin='775310'), extra=self.APP)[0], 409)
+        self.assertEqual(self.request('/api/sync?cursor=-1', token=made['token'])[1]['user']['phone_text'], '+243 899 000 111')
+        with s.db(True) as c:
+            c.execute("DELETE FROM congochat_tokens WHERE user_id=?", (made['user']['id'],))
+            c.execute("DELETE FROM congochat_devices WHERE user_id=?", (made['user']['id'],))
+            c.execute("DELETE FROM congochat_phones WHERE user_id=?", (made['user']['id'],))
+
+    def test_login_needs_the_secret_code_and_devices_are_listed(self):
+        self.assertEqual(self.request('/api/auth/login', {'phone': self.a['phone'], 'pin': '000001'})[0], 403)
+        self.assertEqual(self.request('/api/auth/login', {'phone': '+243810000000', 'pin': self.PIN})[0], 403)
+        web_token = self.login(self.a, extra={'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/120 Safari/537'})['token']
+        listed = self.request('/api/devices', token=web_token)[1]['devices']
+        self.assertEqual(sorted((d['name'], d['kind'], d['current']) for d in listed), [('Chrome sur Mac', 'web', True), ('Téléphone de test', 'android', False)])
+        # Le téléphone retire l'ordinateur : son jeton ne vaut plus rien.
+        target = next(d['id'] for d in listed if d['current'])
+        self.assertEqual(self.request('/api/device-remove', {'id': target}, self.bt)[0], 404)
+        self.assertEqual(self.request('/api/device-remove', {'id': target}, self.at)[0], 200)
+        self.assertEqual(self.request('/api/sync', token=web_token)[0], 401)
+        # Changer de code : il faut l'ancien, et les autres appareils sont déconnectés.
+        other = self.login(self.a)['token']
+        self.assertEqual(self.request('/api/pin', {'current': '999999', 'pin': '640271'}, self.at)[0], 403)
+        self.assertEqual(self.request('/api/pin', {'current': self.PIN, 'pin': '640271'}, self.at)[1], {'ok': True, 'signed_out': 1})
+        self.assertEqual(self.request('/api/sync', token=other)[0], 401)
+        self.assertEqual(self.request('/api/sync?cursor=-1', token=self.at)[0], 200)
+        self.assertEqual(self.request('/api/auth/login', {'phone': self.a['phone'], 'pin': self.PIN})[0], 403)
+        self.login(self.a, pin='640271')
+        # Trop d'essais sur un numéro : il est bloqué un quart d'heure, même avec le bon code.
+        for _ in range(8):
+            self.request('/api/auth/login', {'phone': self.b['phone'], 'pin': '135790'})
+        self.assertEqual(self.request('/api/auth/login', {'phone': self.b['phone'], 'pin': self.PIN})[0], 429)
+
+    def test_phone_contacts_show_who_uses_congochat(self):
+        book = [[self.b['phone'].replace('+243', '0'), 'Tantine Béa'], ['0810 000 000', 'Pas inscrit'], ['numéro illisible', 'x'], [self.a['phone'], 'Moi']]
+        self.assertEqual(self.request('/api/contacts', {'contacts': book}, self.at)[1], {'ok': True, 'matched': 1, 'received': 3})
+        people = self.request('/api/users', token=self.at)[1]['users']
+        self.assertEqual([(p['id'], p['contact_name'], p['phone'], p['saved']) for p in people], [(self.b['id'], 'Tantine Béa', self.b['phone'], True)])
+        self.assertEqual([p['id'] for p in self.request('/api/users?q=tantine', token=self.at)[1]['users']], [self.b['id']])
+        self.assertEqual(self.request('/api/users?q=zzz', token=self.at)[1]['users'], [])
+        # Seuls les contacts inscrits sont gardés par le serveur ; B ne voit pas A tant qu'il ne l'a pas enregistré.
+        with s.db() as c:
+            self.assertEqual(c.execute('SELECT count(*) FROM congochat_contacts WHERE owner_id=?', (self.a['id'],)).fetchone()[0], 1)
+        self.assertEqual(self.request('/api/users', token=self.bt)[1]['users'], [])
+        # Le nom du répertoire suit le contact dans les discussions.
+        tid = self.thread()
+        member = next(m for m in self.view(self.at, tid)['members'] if m['id'] == self.b['id'])
+        self.assertEqual((member['contact_name'], member['phone_text']), ('Tantine Béa', '+243 ' + ' '.join(self.b['phone'][4:][i:i + 3] for i in (0, 3, 6))))
+        # Un répertoire vidé retire les contacts enregistrés.
+        self.assertEqual(self.request('/api/contacts', {'contacts': []}, self.at)[1]['matched'], 0)
+        self.assertNotIn('contact_name', self.request('/api/users', token=self.at)[1]['users'][0])
+
+    def test_network_admin_resets_a_code_or_frees_a_number(self):
+        from services.congochat import phone
+        tid = self.thread()
+        # Code oublié : l'administrateur en pose un nouveau, les appareils sont déconnectés.
+        self.assertEqual(phone.admin_set_pin(self.a['phone'], '905162'), self.a['phone'][1:])
         self.assertEqual(self.request('/api/sync', token=self.at)[0], 401)
+        fresh = self.login(self.a, pin='905162')['token']
+        self.assertEqual([t['id'] for t in self.request('/api/sync?cursor=-1', token=fresh)[1]['threads']], [tid])
+        # Numéro pris par quelqu'un d'autre : il est libéré, son vrai titulaire s'inscrit avec un compte neuf.
+        phone.admin_release(self.b['phone'])
+        self.assertEqual(self.request('/api/sync', token=self.bt)[0], 401)
+        self.assertEqual(self.request('/api/auth/login', {'phone': self.b['phone'], 'pin': self.PIN})[0], 403)
+        status, owner = self.request('/api/auth/register', {'phone': self.b['phone'], 'proof': 'sms', 'pin': '271846', 'name': 'Vrai titulaire'}, extra=self.APP)
+        self.assertEqual(status, 201, owner)
+        self.assertNotEqual(owner['user']['id'], self.b['id'])
+        self.assertEqual(self.request('/api/sync?cursor=-1', token=owner['token'])[1]['threads'], [])
+        with self.assertRaises(s.Problem):
+            phone.admin_release('+243810000001')
+
+    def test_old_account_keeps_its_discussions_when_it_gets_a_number(self):
+        with s.db(True) as c:
+            old = s.uid()
+            c.execute('INSERT INTO users VALUES (?,?,?,?,?,?,?)', (old, 'ancienne', 'Awa', 'Ilunga', s.hash_password('mot de passe ancien'), 'fr', s.now()))
+        data = {'phone': '+243897000222', 'proof': 'sms', 'pin': self.PIN, 'name': 'Awa', 'link_username': 'ancienne@congo.cd', 'link_password': 'faux mot de passe'}
+        self.assertEqual(self.request('/api/auth/register', data, extra=self.APP)[0], 403)
+        status, made = self.request('/api/auth/register', dict(data, link_password='mot de passe ancien'), extra=self.APP)
+        self.assertEqual((status, made['user']['id'], made['user']['first_name']), (201, old, 'Awa'))
+        self.assertEqual(self.request('/api/auth/register', dict(data, phone='+243897000333', link_password='mot de passe ancien'), extra=self.APP)[0], 409)
 
     # ------------------------------------------------------------ messages
     def test_history_is_kept_for_every_device(self):
@@ -134,7 +227,7 @@ class CongoChatTests(unittest.TestCase):
         self.assertEqual(self.request('/api/read', {'thread_id': tid}, self.bt)[0], 200)
         self.assertEqual(self.view(self.bt, tid)['unread'], 0)
         # Lu et distribué : le texte reste disponible, y compris sur un second appareil.
-        second_device = self.login(self.bb)['token']
+        second_device = self.login(self.b)['token']
         messages = self.history(second_device, tid)['messages']
         self.assertEqual([m['body'] for m in messages], ['bonjour', 'idempotent'])
         receipt = self.history(self.at, tid)['messages'][0]['receipts'][0]
@@ -339,8 +432,11 @@ class CongoChatTests(unittest.TestCase):
         self.assertEqual(self.request('/api/avatar', token=self.bt, raw=photo, extra={'Content-Type': 'image/jpeg'})[0], 200)
         self.assertEqual(self.request('/api/avatar/' + self.b['id'], token=self.at), (200, photo))
         self.assertEqual(self.request('/api/avatar/' + self.b['id'], token=self.ct)[0], 404)
-        found = self.request('/api/users?q=kabongo', token=self.ct)[1]['users']
-        self.assertEqual([(u['id'], u['about'], u['contact']) for u in found], [(self.b['id'], '', False)])
+        # Pas d'annuaire public : un inconnu ne trouve personne par son nom, seulement par son numéro complet.
+        self.assertEqual(self.request('/api/users?q=kabongo', token=self.ct)[1]['users'], [])
+        found = self.request('/api/users?q=' + self.b['phone'].replace('+243', '0'), token=self.ct)[1]['users']
+        self.assertEqual([(u['id'], u['about'], u['contact'], u['phone']) for u in found], [(self.b['id'], '', False, self.b['phone'])])
+        self.assertEqual([u['id'] for u in self.request('/api/users?q=kabongo', token=self.at)[1]['users']], [self.b['id']])
         self.assertEqual([u['id'] for u in self.request('/api/users', token=self.at)[1]['users']], [self.b['id']])
         self.assertEqual(self.request('/api/users', token=self.ct)[1]['users'], [])
         self.assertEqual(self.request('/api/avatar-remove', {}, self.bt)[0], 200)
@@ -354,7 +450,8 @@ class CongoChatTests(unittest.TestCase):
         self.request('/api/block', {'user_id': self.a['id']}, self.bt)
         self.assertEqual(self.request('/api/messages', {'thread_id': tid, 'body': 'non', 'client_id': 'blocked-message'}, self.at)[0], 403)
         self.assertEqual(self.request('/api/call', {'thread_id': tid}, self.at)[0], 403)
-        self.assertEqual(self.request('/api/users?q=' + self.b['username'], token=self.at)[1]['users'], [])
+        self.assertEqual(self.request('/api/users?q=' + self.b['phone'][1:], token=self.at)[1]['users'], [])
+        self.assertEqual(self.request('/api/users', token=self.at)[1]['users'], [])
         self.assertEqual([u['id'] for u in self.request('/api/sync?cursor=-1', token=self.bt)[1]['blocks']], [self.a['id']])
         self.request('/api/block', {'user_id': self.a['id'], 'blocked': False}, self.bt)
         self.send(tid, 'de nouveau possible')

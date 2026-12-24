@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Marque de CongoSearch pour la page d'accueil : carré arrondi azur, loupe blanche, étoile jaune. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M26,0H82A26,26 0,0 1,108 26V82A26,26 0,0 1,82 108H26A26,26 0,0 1,0 82V26A26,26 0,0 1,26 0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="108"
+                android:endY="108"
+                android:startColor="#2A8CFF"
+                android:endColor="#0750C4" />
+        </aapt:attr>
+    </path>
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="1.22"
+        android:scaleY="1.22"
+        android:translateX="3"
+        android:translateY="3">
+        <path
+            android:pathData="M61.5,61.5L74,74"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="8"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M29,47A18,18 0,1 0,65 47A18,18 0,1 0,29 47Z"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="6" />
+        <path
+            android:fillColor="#FFC21A"
+            android:pathData="M47.00,37.60L49.25,44.51L56.51,44.51L50.63,48.78L52.88,55.69L47.00,51.42L41.12,55.69L43.37,48.78L37.49,44.51L44.75,44.51Z" />
+    </group>
+</vector>

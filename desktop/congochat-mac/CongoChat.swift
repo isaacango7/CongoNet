@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let configuration = WKWebViewConfiguration()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        configuration.applicationNameForUserAgent = "CongoChat-Mac/1.1.0"  // reconnu par le serveur : « Application Mac » dans les appareils connectés
         let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1180, height: 780), configuration: configuration)
         webView.allowsBackForwardNavigationGestures = true
         webView.navigationDelegate = self
@@ -70,7 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
-    private var allowedHosts: Set<String> { ["congochat.congo.cd", "compte.congo.cd"] }
+    private var allowedHosts: Set<String> { ["congochat.congo.cd"] }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {

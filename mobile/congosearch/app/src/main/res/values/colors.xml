@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Couleurs nécessaires avant que le code ne prenne la main (fenêtre au démarrage). Le reste est dans Ui.java. -->
+    <color name="azur">#0A66D8</color>
+    <color name="azur_clair">#5AA2FF</color>
+    <color name="fond_clair">#FFFFFF</color>
+    <color name="fond_sombre">#0E1621</color>
+    <color name="barre_claire">#F3F6FA</color>
+    <color name="barre_sombre">#141E2C</color>
+    <color name="selection_clair">#590A66D8</color>
+    <color name="selection_sombre">#665AA2FF</color>
+</resources>

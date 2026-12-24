@@ -19,7 +19,7 @@
   // ------------------------------------------------------------------ choisir des personnes
   function peoplePicker(options) {
     const selected = new Map();
-    const input = h('input', { class: 'search-input', type: 'search', placeholder: 'Nom ou identifiant congolais', 'aria-label': 'Rechercher une personne', autocomplete: 'off' });
+    const input = h('input', { class: 'search-input', type: 'search', placeholder: 'Nom ou numéro de téléphone', 'aria-label': 'Rechercher un contact ou un numéro', autocomplete: 'off' });
     const chips = h('div', { class: 'picked', hidden: true }), list = h('div', { class: 'rows' });
     const confirm = options.multiple ? h('button', { class: 'btn', type: 'button', text: options.action || 'Continuer', disabled: true, onclick: () => options.onDone([...selected.values()]) }) : null;
     let timer = 0, token = 0;
@@ -36,22 +36,31 @@
         const users = result.users.filter(u => !(options.exclude || []).includes(u.id));
         const nodes = [];
         if (options.extra && !q) nodes.push(...options.extra);
-        if (users.length) nodes.push(h('h4', { class: 'section', text: q.length >= 2 ? 'Résultats' : 'Vos contacts' }));
+        // Accès aux contacts refusé : une ligne pour le redemander, sans bloquer la saisie d'un numéro.
+        if (!q && CC.native && CC.native.contactsSync && CC.contactsGranted === false) nodes.push(CC.row({ icon: 'users', title: 'Afficher mes contacts', text: 'Autorisez l’accès aux contacts pour retrouver ceux qui ont CongoChat', onclick: () => CC.syncContacts(true, true) }));
+        if (users.length) nodes.push(h('h4', { class: 'section', text: q.length >= 2 ? 'Résultats' : 'Contacts sur CongoChat' }));
         nodes.push(...users.map(u => CC.row({
-          lead: CC.avatar(u, 44), title: CC.nameOf(u), text: (u.about && u.contact ? u.about : '@' + u.username),
+          lead: CC.avatar(u, 44), title: CC.nameOf(u), text: (u.about && u.contact ? u.about : CC.handleOf(u)),
           trail: options.multiple ? h('i', { class: 'tick-box' + (selected.has(u.id) ? ' on' : '') }, icon('check')) : null,
           onclick: () => { if (!options.multiple) { options.onDone([u]); return; } if (selected.has(u.id)) selected.delete(u.id); else selected.set(u.id, u); paintChips(); load(); },
         })));
-        if (!users.length) nodes.push(q.length >= 2 ? CC.empty('search', 'Personne à ce nom', 'Vérifiez l’orthographe ou essayez l’identifiant congolais exact.')
-          : CC.empty('users', 'Pas encore de contact', 'Recherchez une personne par son nom ou son identifiant congolais pour démarrer.'));
+        if (!users.length) nodes.push(q.length >= 2 ? CC.empty('search', 'Aucun contact trouvé', 'Pour écrire à quelqu’un qui n’est pas dans vos contacts, saisissez son numéro complet, par exemple 0812 345 678.')
+          : CC.empty('users', 'Aucun contact sur CongoChat pour l’instant', CC.native ? 'Les contacts de votre téléphone qui installent CongoChat apparaissent ici. Vous pouvez aussi saisir un numéro complet.'
+            : 'Vos contacts apparaissent ici une fois votre répertoire lu par l’application Android. Vous pouvez aussi saisir un numéro complet.'));
         list.replaceChildren(...nodes);
       } catch (error) { if (mine === token) list.replaceChildren(CC.empty('retry', 'Annuaire indisponible', error.message)); }
     }
     input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 250); });
     list.append(CC.spinner());
     load();
+    // Le répertoire du téléphone est relu à l'ouverture ; la permission n'est demandée d'office qu'une fois.
+    pickerReload = load;
+    const first = CC.prefs.get('contacts-asked', '') !== '1';
+    if (CC.syncContacts(first, true) && first) CC.prefs.set('contacts-asked', '1');
     return { nodes: [h('label', { class: 'search' }, icon('search'), input), chips, list], confirm };
   }
+  let pickerReload = null;
+  CC.on('native:contacts', () => { if (pickerReload) pickerReload(); });
   CC.openNewChat = () => {
     let page;
     const picker = peoplePicker({
@@ -86,7 +95,7 @@
     const paint = () => {
       const threads = state.threads.filter(t => !(t.announce && t.me.role !== 'admin') && !(t.kind === 'direct' && CC.isBlocked(CC.peerOf(t).id)));
       list.replaceChildren(...(threads.length ? threads.map(t => CC.row({
-        lead: CC.avatar(t, 44), title: CC.titleOf(t), text: t.kind === 'group' ? t.members.length + ' membres' : '@' + (CC.peerOf(t).username || ''),
+        lead: CC.avatar(t, 44), title: CC.titleOf(t), text: t.kind === 'group' ? t.members.length + ' membres' : CC.handleOf(CC.peerOf(t)),
         trail: multiple ? h('i', { class: 'tick-box' + (selected.has(t.id) ? ' on' : '') }, icon('check')) : null,
         onclick: () => {
           if (!multiple) { page.close(); onDone([t.id]); return; }
@@ -240,7 +249,7 @@
       } }, big, admin ? h('span', { class: 'info-photo-edit' }, icon('camera')) : null);
       const nodes = [h('div', { class: 'info-head' }, photo,
         h('h3', {}, CC.titleOf(t), admin ? iconButton('edit', 'Renommer le groupe', async () => { const v = await CC.prompt('Nom du groupe', t.title, { max: 80 }); if (v && v !== t.title) groupAction({ action: 'rename', title: v }); }, 'small') : null),
-        h('p', { class: 'muted', text: group ? 'Groupe · ' + t.members.length + ' membres' : '@' + peer.username + (CC.lastSeen(peer) ? ' · ' + CC.lastSeen(peer) : '') }),
+        h('p', { class: 'muted', text: group ? 'Groupe · ' + t.members.length + ' membres' : [CC.handleOf(peer), CC.lastSeen(peer)].filter(Boolean).join(' · ') + ('') }),
         h('div', { class: 'info-actions' },
           h('button', { class: 'pill', type: 'button', onclick: () => { page.close(); setTimeout(() => CC.openThread(t.id), 200); } }, icon('chat'), 'Message'),
           group ? null : h('button', { class: 'pill', type: 'button', onclick: () => { page.close(); setTimeout(() => CC.startCall(t, 'audio'), 220); } }, icon('phone'), 'Audio'),
@@ -261,7 +270,7 @@
             sub = CC.page('Ajouter des membres', picker.nodes, { focus: true, actions: picker.confirm });
           } }) : null,
           members.map(m => {
-            const row = CC.row({ lead: CC.avatar(m, 44, { presence: true }), title: CC.isMe(m.id) ? 'Vous' : CC.nameOf(m), text: m.about || '@' + m.username, trail: m.role === 'admin' ? h('span', { class: 'badge', text: 'Admin' }) : null,
+            const row = CC.row({ lead: CC.avatar(m, 44, { presence: true }), title: CC.isMe(m.id) ? 'Vous' : CC.nameOf(m), text: m.about || CC.handleOf(m), trail: m.role === 'admin' ? h('span', { class: 'badge', text: 'Admin' }) : null,
               onclick: CC.isMe(m.id) ? null : e => memberMenu(t, m, e.currentTarget) });
             return row;
           })));
@@ -300,10 +309,52 @@
         h('section', { class: 'card' },
           CC.row({ icon: 'user', title: CC.nameOf(me), text: 'Nom affiché à vos contacts', trail: icon('edit'), onclick: async () => { const v = await CC.prompt('Votre nom', CC.nameOf(me), { max: 80 }); if (v) save({ display_name: v }); } }),
           CC.row({ icon: 'info', title: me.about || 'Disponible sur CongoChat', text: 'Actu', trail: icon('edit'), onclick: async () => { const v = await CC.prompt('Votre actu', me.about || '', { max: 180, allowEmpty: true, placeholder: 'Disponible, au travail, en voyage…' }); if (v !== null) save({ about: v }); } }),
-          CC.row({ icon: 'lock', title: '@' + me.username, text: 'Identifiant congolais : vos contacts vous trouvent avec ce nom' })));
+          CC.row({ icon: 'phone', title: me.phone_text || 'Numéro non relié', text: 'Votre numéro CongoChat : vos contacts vous trouvent avec lui' })));
     }
     paint();
     CC.on('sync', () => { if (!closed && !document.querySelector('.scrim.dialog')) paint(); });
+  }
+  // Code secret : demandé pour ouvrir le compte sur un autre appareil.
+  function pinPage() {
+    const make = (label, hint) => { const input = h('input', { class: 'field', type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 6, autocomplete: 'off', placeholder: hint }); return { input, node: h('label', { class: 'login-field' }, h('span', { text: label }), input) }; };
+    const current = make('Code actuel', '6 chiffres'), next = make('Nouveau code', '6 chiffres'), again = make('Répétez le nouveau code', '6 chiffres');
+    const error = h('p', { class: 'login-error', role: 'alert', hidden: true });
+    const save = h('button', { class: 'btn big', type: 'button', text: 'Changer le code', onclick: async () => {
+      error.hidden = true;
+      try {
+        if (!/^\d{6}$/.test(next.input.value)) throw new Error('Le nouveau code doit contenir 6 chiffres.');
+        if (next.input.value !== again.input.value) throw new Error('Les deux nouveaux codes ne sont pas identiques.');
+        save.disabled = true;
+        const r = await api('/api/pin', { current: current.input.value, pin: next.input.value });
+        page.close();
+        CC.toast(r.signed_out ? 'Code changé. Vos autres appareils ont été déconnectés.' : 'Code secret changé');
+      } catch (e) { error.textContent = e.message; error.hidden = false; } finally { save.disabled = false; }
+    } });
+    const page = CC.page('Code secret', h('div', { class: 'info form' },
+      h('p', { class: 'muted', text: 'Ce code ouvre votre compte sur un autre téléphone ou un ordinateur. Après un changement, vos autres appareils sont déconnectés.' }),
+      current.node, next.node, again.node, error, save,
+      h('p', { class: 'muted small', text: 'Code oublié ? L’administrateur de votre réseau CongoNet peut vous en donner un nouveau.' })), { focus: true });
+  }
+  // Appareils où le compte est ouvert.
+  function devicesPage() {
+    const body = h('div', { class: 'info' }, CC.spinner());
+    CC.page('Appareils connectés', body);
+    async function load() {
+      try {
+        const { devices } = await api('/api/devices');
+        body.replaceChildren(
+          h('section', { class: 'card' }, ...devices.map(d => CC.row({
+            icon: d.kind === 'android' ? 'mobile' : 'desktop', title: d.name,
+            text: d.current ? 'Cet appareil' : 'Dernière activité : ' + CC.dayLabel(d.last_seen).toLowerCase() + ' à ' + CC.clock(d.last_seen),
+            trail: d.current ? null : h('button', { class: 'btn ghost danger', type: 'button', text: 'Déconnecter', onclick: async () => {
+              if (!await CC.confirm('Déconnecter « ' + d.name + ' » ?', 'Il faudra de nouveau le numéro et le code secret pour l’utiliser.', 'Déconnecter', true)) return;
+              if (await CC.run(api('/api/device-remove', { id: d.id }), 'Appareil déconnecté')) load();
+            } }),
+          }))),
+          h('p', { class: 'muted pad', text: 'Pour ajouter un ordinateur, ouvrez congochat.congo.cd dans son navigateur, puis entrez votre numéro et votre code secret.' }));
+      } catch (error) { body.replaceChildren(CC.empty('retry', 'Liste indisponible', error.message)); }
+    }
+    load();
   }
   function privacyPage() {
     const body = h('div', { class: 'info' });
@@ -312,7 +363,7 @@
     const p = (CC.me().privacy) || {};
     const toggle = (key, title, text) => CC.row({ title, text, trail: CC.switch(p[key] === 'contacts', on => set({ [key]: on ? 'contacts' : 'nobody' }), title) });
     const blocked = h('section', { class: 'card' });
-    const paintBlocked = () => blocked.replaceChildren(h('h4', { class: 'section', text: 'Contacts bloqués' }), ...(state.blocks.length ? state.blocks.map(u => CC.row({ lead: CC.avatar(u, 40), title: CC.nameOf(u), text: '@' + u.username,
+    const paintBlocked = () => blocked.replaceChildren(h('h4', { class: 'section', text: 'Contacts bloqués' }), ...(state.blocks.length ? state.blocks.map(u => CC.row({ lead: CC.avatar(u, 40), title: CC.nameOf(u), text: CC.handleOf(u),
       trail: h('button', { class: 'btn ghost', type: 'button', text: 'Débloquer', onclick: async () => { await CC.toggleBlock(u); setTimeout(paintBlocked, 600); } }) })) : [h('p', { class: 'muted pad', text: 'Vous n’avez bloqué personne.' })]));
     paintBlocked();
     body.append(h('section', { class: 'card' },
@@ -329,9 +380,11 @@
       const choice = (value, options, onchange) => { const s = h('select', { class: 'select', 'aria-label': 'Choix' }, options.map(([v, label]) => h('option', { value: v, text: label }))); s.value = value; s.addEventListener('change', () => onchange(s.value)); return s; };
       const canNotify = !CC.native && 'Notification' in window;
       list.replaceChildren(
-        h('button', { class: 'me-card', type: 'button', onclick: profilePage }, CC.avatar(me, 64), h('span', {}, h('b', { text: CC.nameOf(me) }), h('small', { text: me.about || 'Disponible sur CongoChat' })), icon('right')),
+        h('button', { class: 'me-card', type: 'button', onclick: profilePage }, CC.avatar(me, 64), h('span', {}, h('b', { text: CC.nameOf(me) }), h('small', { text: me.phone_text || me.about || 'Disponible sur CongoChat' })), icon('right')),
         h('section', { class: 'card' },
           CC.row({ icon: 'shield', title: 'Confidentialité', text: 'Présence, photo, confirmations de lecture, contacts bloqués', trail: icon('right'), onclick: privacyPage }),
+          CC.row({ icon: 'lock', title: 'Code secret', text: 'Demandé pour ouvrir votre compte sur un autre appareil', trail: icon('right'), onclick: pinPage }),
+          CC.row({ icon: 'desktop', title: 'Appareils connectés', text: 'Téléphones et ordinateurs où votre compte est ouvert', trail: icon('right'), onclick: devicesPage }),
           CC.row({ icon: 'star', title: 'Messages favoris', trail: icon('right'), onclick: CC.openStarred })),
         h('section', { class: 'card' }, h('h4', { class: 'section', text: 'Apparence' }),
           CC.row({ icon: 'moon', title: 'Thème', trail: choice(theme, [['auto', 'Comme l’appareil'], ['light', 'Clair'], ['dark', 'Sombre']], v => { CC.prefs.set('theme', v); CC.applyTheme(); }) }),

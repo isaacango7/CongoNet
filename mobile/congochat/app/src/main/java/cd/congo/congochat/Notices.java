@@ -139,14 +139,20 @@ final class Notices {
 
     // ------------------------------------------------------------------ messages
 
-    /** Nom affiché d'un compte : display_name, sinon prénom + nom, sinon identifiant. */
+    /** Nom affiché d'un compte, comme dans l'interface : nom du répertoire du téléphone, sinon nom du profil, sinon numéro. */
     static String display(JSONObject person) {
         if (person == null) {
             return "";
         }
-        String name = text(person, "display_name");
+        String name = text(person, "contact_name");
+        if (name.isEmpty()) {
+            name = text(person, "display_name");
+        }
         if (name.isEmpty()) {
             name = (text(person, "first_name") + " " + text(person, "last_name")).trim();
+        }
+        if (name.isEmpty()) {
+            name = text(person, "phone_text");
         }
         if (name.isEmpty()) {
             name = text(person, "username");

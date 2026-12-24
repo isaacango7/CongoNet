@@ -11,6 +11,7 @@ import shutil
 import threading
 from pathlib import Path
 from services.platform import store as s
+from . import phone
 
 MAX_MEDIA = 64 * 1024 * 1024
 USER_MEDIA_QUOTA = 1024 * 1024 * 1024
@@ -71,7 +72,9 @@ def preferences(c, user):
 
 
 def contacts(c, a, b):
-    return a == b or bool(c.execute('SELECT 1 FROM congochat_members a JOIN congochat_members b ON a.thread_id=b.thread_id WHERE a.user_id=? AND b.user_id=?', (a, b)).fetchone())
+    """`a` fait-il partie des contacts de `b` : une discussion commune, ou `b` a enregistré `a` dans son téléphone."""
+    return a == b or bool(c.execute('SELECT 1 FROM congochat_members a JOIN congochat_members b ON a.thread_id=b.thread_id WHERE a.user_id=? AND b.user_id=?', (a, b)).fetchone()) \
+        or bool(c.execute('SELECT 1 FROM congochat_contacts WHERE owner_id=? AND contact_id=?', (b, a)).fetchone())
 
 
 def blocked(c, a, b):
@@ -83,7 +86,8 @@ def profile(c, user, viewer=None):
 
 
 def display(person):
-    return person.get('display_name') or ' '.join(x for x in (person.get('first_name'), person.get('last_name')) if x) or person.get('username') or 'Compte Congolais'
+    return person.get('contact_name') or person.get('display_name') or ' '.join(x for x in (person.get('first_name'), person.get('last_name')) if x) \
+        or person.get('phone_text') or person.get('username') or 'Compte CongoChat'
 
 
 def ensure_profile(c, user):
@@ -95,7 +99,13 @@ class View:
 
     def __init__(self, c, viewer=None):
         self.c, self.viewer = c, viewer
-        self._prefs, self._profiles, self._contacts, self._blocked = {}, {}, {}, {}
+        self._prefs, self._profiles, self._contacts, self._blocked, self._names = {}, {}, {}, {}, None
+
+    def names(self):
+        """Noms que ce compte a donnés à ses contacts dans le répertoire de son téléphone."""
+        if self._names is None:
+            self._names = {} if self.viewer is None else {r['contact_id']: r['name'] for r in self.c.execute('SELECT contact_id,name FROM congochat_contacts WHERE owner_id=?', (self.viewer,))}
+        return self._names
 
     def prefs(self, user):
         if user not in self._prefs:
@@ -115,12 +125,19 @@ class View:
     def profile(self, user):
         if user in self._profiles:
             return dict(self._profiles[user])
-        row = self.c.execute('SELECT id,username,first_name,last_name FROM users WHERE id=?', (user,)).fetchone()
+        row = self.c.execute('SELECT u.id,u.username,u.first_name,u.last_name,p.phone FROM users u LEFT JOIN congochat_phones p ON p.user_id=u.id WHERE u.id=?', (user,)).fetchone()
         if not row:
             return {}
         result = dict(row)
+        number = result.pop('phone') or ''
         pref = self.prefs(user)
         result.update(display_name=pref['display_name'], about=pref['about'], avatar_version=pref['avatar_version'])
+        # Le numéro n'est montré qu'à ceux qui le connaissent déjà : contacts du répertoire ou discussion commune.
+        saved = user in self.names()
+        if number and (self.viewer is None or self.viewer == user or saved or self.contact(user)):
+            result.update(phone='+' + number, phone_text=phone.pretty(number))
+        if saved and self.names()[user]:
+            result['contact_name'] = self.names()[user]
         if self.viewer is not None and self.viewer != user and (pref['avatar_visibility'] == 'nobody' or self.blocked(user) or not self.contact(user)):
             result.update(about='', avatar_version='')
         if self.viewer == user:
@@ -219,31 +236,7 @@ def threads(c, user):
 # ---------------------------------------------------------------- session
 
 def authenticate(token):
-    if not token or len(token) > 200:
-        raise s.Problem('Connexion CongoNet requise.', 401)
-    with s.db(True) as c:
-        r = c.execute('SELECT * FROM congochat_tokens WHERE token_hash=? AND expires_at>?', (s.digest(token), s.now())).fetchone()
-        if not r or not s.valid_session(c, r['session_id']):
-            raise s.Problem('Session congolaise expirée. Reconnectez-vous.', 401)
-        c.execute('UPDATE sessions SET last_seen=? WHERE id=?', (s.now(), r['session_id']))
-        return r['user_id']
-
-
-def exchange(data):
-    code = s.text(data, 'code', 16, 100)
-    verifier = s.text(data, 'verifier', 32, 128)
-    with s.db(True) as c:
-        row = c.execute('SELECT * FROM auth_codes WHERE code_hash=?', (s.digest(code),)).fetchone()
-        if not row or row['audience'] != 'congochat.congo.cd' or row['expires_at'] <= s.now() or not s.hmac.compare_digest(row['challenge'], s.digest(verifier)):
-            raise s.Problem('Autorisation expirée ou invalide.', 403)
-        session = s.valid_session(c, row['session_id'])
-        if not session:
-            raise s.Problem('Compte déconnecté.', 401)
-        c.execute('DELETE FROM auth_codes WHERE code_hash=?', (s.digest(code),))
-        token = s.uid() + s.uid()
-        c.execute('INSERT INTO congochat_tokens VALUES (?,?,?,?,?)', (s.digest(token), session['user_id'], session['id'], s.now(), session['expires_at']))
-        ensure_profile(c, session['user_id'])
-        return {'token': token, 'user': profile(c, session['user_id'], session['user_id'])}
+    return phone.authenticate(token)
 
 
 # ---------------------------------------------------------------- lecture
@@ -289,22 +282,37 @@ def starred(user):
 
 
 def users(user, text=''):
-    """Annuaire : recherche de comptes par nom, ou personnes déjà en discussion."""
-    text = text.strip().lower().removesuffix('@congo.cd')
+    """Contacts : personnes du répertoire qui ont CongoChat et personnes déjà en discussion. Un numéro complet trouve aussi son titulaire."""
+    text = text.strip()
     with s.db() as c:
         view = View(c, user)
-        if len(text) >= 2:
-            pattern = '%' + text.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
-            rows = c.execute('''SELECT u.id FROM users u LEFT JOIN congochat_profiles p ON p.user_id=u.id WHERE u.id<>? AND (
-                u.username LIKE ? ESCAPE '\\' OR u.first_name LIKE ? ESCAPE '\\' OR u.last_name LIKE ? ESCAPE '\\' OR p.display_name LIKE ? ESCAPE '\\'
-                OR (u.first_name||' '||u.last_name) LIKE ? ESCAPE '\\') ORDER BY u.username LIMIT 40''', (user, pattern, pattern, pattern, pattern, pattern)).fetchall()
-        else:
-            rows = c.execute('''SELECT DISTINCT m.user_id AS id FROM congochat_members m JOIN congochat_members me ON me.thread_id=m.thread_id
-                JOIN users u ON u.id=m.user_id WHERE me.user_id=? AND m.user_id<>? ORDER BY u.username LIMIT 300''', (user, user)).fetchall()
-        people = [view.profile(r['id']) for r in rows if not view.blocked(r['id'])]
-        for person in people:
-            person['contact'] = view.contact(person['id'])
-        return {'users': people}
+        ids = {r['id'] for r in c.execute('SELECT DISTINCT m.user_id AS id FROM congochat_members m JOIN congochat_members me ON me.thread_id=m.thread_id WHERE me.user_id=? AND m.user_id<>?', (user, user))}
+        saved = set(view.names())
+        people = []
+        for pid in ids | saved:
+            if view.blocked(pid):
+                continue
+            person = view.profile(pid)
+            if person:
+                person.update(contact=True, saved=pid in saved)
+                people.append(person)
+        digits = re.sub(r'\D', '', text)
+        if text:
+            needle = text.casefold()
+            people = [p for p in people if needle in ' '.join((p.get('contact_name', ''), p['display_name'], p['first_name'], p['last_name'])).casefold()
+                      or (len(digits) >= 3 and digits.lstrip('0') in p.get('phone', ''))]
+        if len(digits) >= 7:
+            try:
+                number = phone.normalize(text, phone.own_country(c, user))
+                row = c.execute('SELECT user_id FROM congochat_phones WHERE phone=?', (number,)).fetchone()
+            except s.Problem:
+                row = None
+            if row and row['user_id'] != user and not view.blocked(row['user_id']) and all(p['id'] != row['user_id'] for p in people):
+                person = view.profile(row['user_id'])
+                person.update(phone='+' + number, phone_text=phone.pretty(number), contact=False, saved=False)
+                people.append(person)
+        people.sort(key=lambda p: (not p['saved'], display(p).casefold()))
+        return {'users': people[:500]}
 
 
 def sync(user, cursor, background=False):
@@ -662,7 +670,7 @@ def action(user, path, data):
                     raise s.Problem('Ce membre ne peut pas être retiré.')
                 system(c, tid, user, 'left' if operation == 'leave' else 'removed', users=named(c, [other]))
                 c.execute('DELETE FROM congochat_members WHERE thread_id=? AND user_id=?', (tid, other))
-                remaining = c.execute('SELECT user_id,role FROM congochat_members WHERE thread_id=? ORDER BY joined_at', (tid,)).fetchall()
+                remaining = c.execute('SELECT user_id,role FROM congochat_members WHERE thread_id=? ORDER BY joined_at,rowid', (tid,)).fetchall()  # à la même seconde : le plus ancien inscrit
                 if remaining and not any(r['role'] == 'admin' for r in remaining):
                     c.execute("UPDATE congochat_members SET role='admin' WHERE thread_id=? AND user_id=?", (tid, remaining[0]['user_id']))
                     c.execute('UPDATE congochat_threads SET created_by=? WHERE id=?', (remaining[0]['user_id'], tid))
@@ -959,6 +967,7 @@ def cleanup():
                 c.execute('DELETE FROM congochat_messages WHERE id=?', (row['id'],))
             c.execute('DELETE FROM congochat_events WHERE created_at<?', (s.now() - 30 * 86400,))
             c.execute('DELETE FROM congochat_tokens WHERE expires_at<?', (s.now(),))
+            c.execute('DELETE FROM congochat_devices WHERE NOT EXISTS(SELECT 1 FROM congochat_tokens t WHERE t.device_id=congochat_devices.id)')
             c.execute("DELETE FROM congochat_signals WHERE created_at<? OR call_id IN (SELECT id FROM congochat_calls WHERE state IN ('ended','declined'))", (s.now() - 86400,))
         _last_cleanup = s.now()
     finally:

@@ -77,6 +77,8 @@ def backup(destination=None):
             out.execute('DELETE FROM congochat_statuses')
             out.execute('DELETE FROM congochat_status_views') if out.execute("SELECT 1 FROM sqlite_master WHERE name='congochat_status_views'").fetchone() else None
             out.execute('DELETE FROM congochat_tokens')
+            if out.execute("SELECT 1 FROM sqlite_master WHERE name='congochat_devices'").fetchone():
+                out.execute('DELETE FROM congochat_devices')
             out.execute('DELETE FROM congochat_signals')
             out.execute("UPDATE congochat_calls SET state='ended'")
             out.commit()

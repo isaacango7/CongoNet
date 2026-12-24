@@ -14,19 +14,139 @@
   let pane, mainPane, tab = 'chats', mounted = null, filter = 'all', search = '', searchHits = null, searchTimer = 0, convo = null;
   const drafts = new Map();
 
-  // ------------------------------------------------------------------ connexion
+  // ------------------------------------------------------------------ connexion par numéro de téléphone
   CC.showLogin = message => {
+    const card = h('section', { class: 'login-card' });
     $('app').replaceChildren(h('main', { class: 'login' },
       h('section', { class: 'login-art' },
         h('img', { class: 'login-mark', src: '/favicon.svg', alt: '' }),
         h('h1', { text: 'Parlez à ceux qui comptent, sur le réseau CongoNet.' }),
         h('p', { text: 'Messages, appels audio et vidéo, groupes et statuts. Vos échanges restent sur l’infrastructure CongoNet.' })),
-      h('section', { class: 'login-card' },
-        h('img', { src: '/favicon.svg', alt: '', class: 'login-logo' }),
-        h('h2', { text: 'CongoChat' }),
-        h('p', { class: 'muted', text: message || 'Connectez-vous avec votre compte congolais pour retrouver vos discussions.' }),
-        h('button', { class: 'btn big', type: 'button', text: 'Se connecter avec Compte Congolais', onclick: () => CC.beginLogin().catch(CC.fail) }),
-        CC.native ? null : h('a', { class: 'link', href: '/download', text: 'Télécharger CongoChat pour Android et Mac' }))));
+      card));
+    const error = h('p', { class: 'login-error', role: 'alert', hidden: true });
+    const fail = text => { error.textContent = text || ''; error.hidden = !text; };
+    const step = (...nodes) => {
+      fail('');
+      card.replaceChildren(h('img', { src: '/favicon.svg', alt: '', class: 'login-logo' }), ...nodes.filter(Boolean), error);
+      const first = card.querySelector('input[data-focus]');
+      if (first) setTimeout(() => first.focus(), 80);
+    };
+    const field = (label, attrs) => { const input = h('input', Object.assign({ class: 'field' }, attrs)); if (attrs.focus) input.setAttribute('data-focus', '1'); return { input, node: h('label', { class: 'login-field' }, h('span', { text: label }), input) }; };
+    const pinField = (label, focus) => field(label, { type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 6, autocomplete: 'off', placeholder: '6 chiffres', focus });
+    const busy = async (button, work) => { fail(''); button.disabled = true; try { await work(); } catch (e) { fail(e.message || 'Action impossible.'); } finally { button.disabled = false; } };
+    const onEnter = (button, ...fields) => { for (const f of fields) f.input.addEventListener('keydown', e => { if (e.key === 'Enter') button.click(); }); };
+    const other = () => h('button', { class: 'btn ghost', type: 'button', text: 'Changer de numéro', onclick: start });
+    let proving = null;
+
+    // Ordinateur, Mac : le compte existe déjà, créé sur le téléphone.
+    function webLogin() {
+      const phone = field('Numéro de téléphone', { type: 'tel', autocomplete: 'tel', placeholder: '+243 812 345 678', maxlength: 24, focus: true });
+      const pin = pinField('Code secret');
+      const go = h('button', { class: 'btn big', type: 'button', text: 'Se connecter', onclick: () => busy(go, async () => CC.signedIn(await api('/api/auth/login', { phone: phone.input.value, pin: pin.input.value }))) });
+      onEnter(go, phone, pin);
+      step(h('h2', { text: 'CongoChat' }),
+        h('p', { class: 'muted', text: message || 'Connectez-vous avec votre numéro de téléphone et votre code secret.' }),
+        phone.node, pin.node, go,
+        h('p', { class: 'muted small', text: 'Pas encore de compte ? Créez-le dans l’application CongoChat pour Android : elle vérifie votre numéro sur votre carte SIM.' }),
+        h('a', { class: 'link', href: '/download', text: 'Télécharger CongoChat pour Android et Mac' }));
+    }
+
+    // Téléphone : choisir une carte SIM, ou saisir le numéro de l'une d'elles.
+    function start() {
+      if (!CC.phone) { webLogin(); return; }
+      proving = null;
+      let typed = { sub: -1, country: '' };
+      const sims = h('div', { class: 'login-sims' });
+      const manual = field('Numéro de téléphone', { type: 'tel', autocomplete: 'tel', placeholder: '+243 812 345 678', maxlength: 24 });
+      const go = h('button', { class: 'btn big', type: 'button', text: 'Continuer', onclick: () => busy(go, () => choose(Object.assign({}, typed, { number: manual.input.value }))) });
+      onEnter(go, manual);
+      const detect = h('button', { class: 'btn big', type: 'button', text: 'Détecter mes numéros', onclick: async () => paint(await CC.askNative('sims', () => CC.native.phoneSims(true)), true) });
+      const typing = h('div', { class: 'login-typing' }, manual.node, go);
+      const why = h('p', { class: 'muted small', text: 'Android demandera l’accès au téléphone : il sert uniquement à lire le numéro de vos cartes SIM.' });
+      function paint(data, asked) {
+        const list = data.sims || [];
+        detect.hidden = why.hidden = !!data.granted;
+        manual.node.firstChild.textContent = list.length ? 'Autre numéro de ce téléphone' : 'Numéro de téléphone';
+        sims.replaceChildren(...list.map(sim => h('button', { class: 'sim', type: 'button', onclick: e => {
+          if (sim.number) { busy(e.currentTarget, () => choose(sim)); return; }
+          typed = { sub: sim.sub, country: sim.country };
+          manual.node.firstChild.textContent = 'Numéro de la SIM ' + sim.slot + (sim.carrier ? ' (' + sim.carrier + ')' : '');
+          manual.input.focus();
+        } }, icon('sim'), h('span', { class: 'row-text' },
+          h('b', { text: sim.number || 'Numéro à saisir' }),
+          h('small', { text: 'SIM ' + sim.slot + (sim.carrier ? ' · ' + sim.carrier : '') + (sim.number ? '' : ' · numéro non indiqué par la carte') })))));
+        if (data.granted && !list.length) sims.append(h('p', { class: 'muted small', text: 'Aucune carte SIM active dans ce téléphone. Saisissez votre numéro : il sera vérifié par SMS.' }));
+        if (asked && !data.granted) fail('Sans cet accès, saisissez votre numéro : il sera vérifié par SMS.');
+      }
+      step(h('h2', { text: 'Votre numéro' }),
+        h('p', { class: 'muted', text: message || 'CongoChat fonctionne avec votre numéro de téléphone. Choisissez la carte SIM à utiliser.' }),
+        sims, detect, why, typing);
+      CC.askNative('sims', () => CC.native.phoneSims(false)).then(data => paint(data, false));
+    }
+
+    async function choose(sim) {
+      if ((sim.number || '').replace(/\D/g, '').length < 7) throw new Error('Saisissez votre numéro de téléphone.');
+      const info = await api('/api/auth/check', { phone: sim.number, country: sim.country || '' });
+      const account = { sub: sim.sub, phone: info.phone, text: info.phone_text };
+      if (info.registered) enterCode(account); else create(account);
+    }
+
+    function enterCode(account) {
+      const pin = pinField('Code secret', true);
+      const go = h('button', { class: 'btn big', type: 'button', text: 'Se connecter', onclick: () => busy(go, async () => CC.signedIn(await CC.nativeAuth({ mode: 'login', sub: account.sub, phone: account.phone, pin: pin.input.value }))) });
+      onEnter(go, pin);
+      step(h('h2', { text: 'Bon retour' }),
+        h('p', { class: 'muted', text: account.text + ' a déjà un compte CongoChat. Entrez son code secret.' }),
+        pin.node, go,
+        h('button', { class: 'btn ghost', type: 'button', text: 'Code oublié ?', onclick: () => fail('Seul l’administrateur de votre réseau CongoNet peut vous donner un nouveau code : il vérifiera que ce numéro est bien le vôtre.') }),
+        other());
+    }
+
+    function create(account) {
+      const name = field('Votre nom', { type: 'text', maxlength: 60, autocomplete: 'name', placeholder: 'Nom affiché à vos contacts', focus: true });
+      const pin = pinField('Choisissez un code secret'), again = pinField('Répétez le code');
+      const oldUser = field('Ancien identifiant', { type: 'text', maxlength: 42, autocomplete: 'off', autocapitalize: 'none', placeholder: 'nom@congo.cd' });
+      const oldPass = field('Ancien mot de passe', { type: 'password', maxlength: 256, autocomplete: 'off' });
+      const old = h('div', { class: 'login-old', hidden: true }, oldUser.node, oldPass.node);
+      const toggle = h('button', { class: 'btn ghost', type: 'button', text: 'J’avais un compte avec identifiant', onclick: () => { old.hidden = !old.hidden; if (!old.hidden) oldUser.input.focus(); } });
+      const go = h('button', { class: 'btn big', type: 'button', text: 'Créer mon compte', onclick: () => busy(go, async () => {
+        if (!name.input.value.trim()) throw new Error('Indiquez votre nom.');
+        if (!/^\d{6}$/.test(pin.input.value)) throw new Error('Le code secret doit contenir 6 chiffres.');
+        if (pin.input.value !== again.input.value) throw new Error('Les deux codes ne sont pas identiques.');
+        await register(account, { mode: 'register', sub: account.sub, phone: account.phone, pin: pin.input.value, name: name.input.value.trim(),
+          link_username: old.hidden ? '' : oldUser.input.value.trim(), link_password: old.hidden ? '' : oldPass.input.value });
+      }) });
+      onEnter(go, again);
+      step(h('h2', { text: 'Créer votre compte' }),
+        h('p', { class: 'muted', text: account.text + ' n’a pas encore de compte CongoChat.' }),
+        name.node, pin.node, again.node,
+        h('p', { class: 'muted small', text: 'Ce code vous sera demandé pour ouvrir votre compte sur un autre appareil. Ne le donnez à personne.' }),
+        old, go, toggle, other());
+    }
+
+    // Le compte n'est créé qu'une fois le numéro prouvé sur ce téléphone.
+    async function register(account, request) {
+      let result = null;
+      try { result = await CC.nativeAuth(request); } catch (e) { if (!e.unverified) throw e; }
+      if (result) { CC.signedIn(result); return; }
+      const waiting = h('p', { class: 'login-wait', hidden: true }, CC.spinner(), h('span', { text: 'En attente du SMS… Envoyez-le, puis revenez ici.' }));
+      const open = h('button', { class: 'btn big', type: 'button', text: 'Ouvrir ma messagerie', onclick: () => { fail(''); proving = { account, request, waiting }; CC.native.phoneVerify(account.sub, account.phone); } });
+      step(h('h2', { text: 'Ce numéro est-il le vôtre ?' }),
+        h('p', { class: 'muted', text: 'Pour le prouver, envoyez-vous un SMS. CongoChat le prépare ; appuyez sur Envoyer dans votre messagerie, puis revenez ici. S’il arrive sur ce téléphone, ' + account.text + ' est bien votre numéro.' }),
+        h('p', { class: 'muted small', text: 'Coût : un SMS au tarif de votre opérateur. Avec deux cartes SIM, envoyez-le depuis celle qui porte ce numéro.' }),
+        open, waiting, other());
+    }
+    CC.on('native:verify', async data => {
+      if (!proving) return;
+      if (!data.ok) { proving.waiting.hidden = true; fail(data.error || 'Vérification impossible.'); return; }
+      if (data.waiting) { proving.waiting.hidden = false; return; }
+      if (data.phone !== proving.account.phone) return;
+      const { request, waiting } = proving;
+      proving = null;
+      waiting.lastChild.textContent = 'Numéro vérifié. Création du compte…';
+      try { CC.signedIn(await CC.nativeAuth(request)); } catch (e) { waiting.hidden = true; fail(e.message); }
+    });
+    start();
   };
 
   // ------------------------------------------------------------------ structure
@@ -184,13 +304,13 @@
         let threads = state.threads.filter(t => filter === 'archived' ? t.me.archived : !t.me.archived || q);
         if (filter === 'unread') threads = threads.filter(t => t.unread || t.me.unread_mark || t.id === state.active);
         if (filter === 'groups') threads = threads.filter(t => t.kind === 'group');
-        if (q) threads = threads.filter(t => CC.titleOf(t).toLowerCase().includes(q) || (t.kind === 'direct' && (CC.peerOf(t).username || '').includes(q)));
+        if (q) threads = threads.filter(t => CC.titleOf(t).toLowerCase().includes(q) || (t.kind === 'direct' && (CC.peerOf(t).phone || '').includes(q.replace(/[^0-9]/g, '') || '§')));
         threads.sort((a, b) => (b.me.pinned - a.me.pinned) || (b.updated_at - a.updated_at));
         const nodes = threads.map(chatItem);
         if (q && searchHits) {
           const known = new Set(state.threads.filter(t => t.kind === 'direct').map(t => CC.peerOf(t).id));
           const people = searchHits.users.filter(u => !known.has(u.id));
-          if (people.length) nodes.push(h('h4', { class: 'section', text: 'Autres personnes sur CongoNet' }), ...people.map(u => CC.row({ lead: CC.avatar(u, 44), title: CC.nameOf(u), text: '@' + u.username, onclick: () => CC.startChat(u.id) })));
+          if (people.length) nodes.push(h('h4', { class: 'section', text: 'Contacts sur CongoChat' }), ...people.map(u => CC.row({ lead: CC.avatar(u, 44), title: CC.nameOf(u), text: CC.handleOf(u), onclick: () => CC.startChat(u.id) })));
           if (searchHits.messages.length) nodes.push(h('h4', { class: 'section', text: 'Messages' }), ...searchHits.messages.map(m => {
             const t = state.byId.get(m.thread_id);
             return t ? h('button', { class: 'chat-item', type: 'button', onclick: () => CC.openThread(t.id, { focus: m }) }, CC.avatar(t, 44),
@@ -203,7 +323,7 @@
             : filter === 'unread' ? CC.empty('checks', 'Tout est lu', 'Vous n’avez aucun message en attente.')
               : filter === 'archived' ? CC.empty('archive', 'Aucune discussion archivée')
                 : filter === 'groups' ? CC.empty('users', 'Aucun groupe', 'Réunissez famille, amis ou collègues dans une même discussion.', h('button', { class: 'btn', type: 'button', text: 'Créer un groupe', onclick: () => CC.openNewGroup() }))
-                  : CC.empty('chat', 'Aucune discussion', 'Trouvez une personne par son nom ou son identifiant congolais pour lui écrire.', h('button', { class: 'btn', type: 'button', text: 'Nouvelle discussion', onclick: () => CC.openNewChat() })));
+                  : CC.empty('chat', 'Aucune discussion', 'Écrivez à l’un de vos contacts, ou saisissez le numéro d’une personne qui a CongoChat.', h('button', { class: 'btn', type: 'button', text: 'Nouvelle discussion', onclick: () => CC.openNewChat() })));
         }
         const top = list.scrollTop;
         list.replaceChildren(...nodes);

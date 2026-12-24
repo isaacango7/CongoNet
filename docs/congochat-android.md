@@ -40,9 +40,29 @@ Une mise à jour doit être signée avec la même clé, sinon Android la refuse.
 | `Shares` | Fichiers reçus d'une autre application, servis à la page par `/__native/share/…` |
 | `Api` | Jeton de session chiffré (AndroidKeyStore) et requêtes HTTPS |
 | `BootReceiver` | Relance l'écoute au démarrage du téléphone |
+| `Phone`, `SmsProofReceiver` | Numéros des cartes SIM, preuve du numéro par SMS envoyé à soi-même, création du compte et connexion, envoi du répertoire |
+| `cd.congo.net.CongoNet`, `Relay` (`mobile/common`) | Trouve le serveur CongoNet sur le Wi-Fi et y fait passer les pages : aucun réglage DNS sur le téléphone |
 
-Seuls `congochat.congo.cd` et `compte.congo.cd` (connexion) s'ouvrent dans
-l'application ; tout autre lien part dans le navigateur du téléphone.
+Seul `congochat.congo.cd` s'ouvre dans l'application ; tout autre lien part dans le
+navigateur du téléphone.
+
+## Trouver le serveur sans réglage
+
+Le téléphone n'a pas besoin d'utiliser le serveur comme DNS. Au lancement,
+`CongoNet` cherche le serveur : dernière adresse connue, DNS du téléphone, question
+diffusée sur le Wi-Fi (UDP 24300, le serveur répond), puis passerelle du réseau.
+Une adresse n'est retenue que si elle présente, en HTTPS, un certificat signé par
+l'autorité CongoNet embarquée dans l'application. Les pages passent ensuite par un
+relais interne (127.0.0.1) qui ouvre les connexions vers ce serveur ; le chiffrement
+reste de bout en bout entre la page et le serveur. Il faut le composant
+« Android System WebView » 72 ou plus récent ; en dessous, l'ancien fonctionnement
+(DNS du téléphone) s'applique.
+
+Si le serveur est arrêté ou hors de portée, l'écran « Connexion au réseau CongoNet
+impossible » s'affiche et l'application réessaie seule (3, 6, 12, 30 puis 60 secondes,
+et à chaque changement de réseau) : elle se recharge dès que le serveur répond.
+Dernier recours, pour un Wi-Fi qui empêche les appareils de se voir : « Saisir
+l'adresse du serveur » sur cet écran (l'adresse qu'affiche `./congo info`).
 
 ## Pont `window.CongoChatNative` (web → natif)
 

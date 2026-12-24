@@ -52,6 +52,7 @@ cd ~/CongoNet
 ./congo logs       # journaux en direct
 ./congo stop       # tout arrêter
 ./congo trust      # macOS : naviguer sur congo.cd depuis le serveur lui-même
+./congo chat       # comptes CongoChat : liste, code oublié, numéro à libérer
 ./congo update     # récupérer la dernière version
 ```
 
@@ -78,7 +79,17 @@ Ouvrir :
 - https://mytube.congo.cd — vidéos et chaînes MyTube.
 - https://congochat.congo.cd — messagerie CongoChat dans le navigateur.
 
-Les appareils doivent utiliser l’IP LAN du Mac comme serveur DNS et faire confiance
+**Téléphones Android, sans aucun réglage.** Sur le téléphone connecté au même Wi-Fi,
+ouvrir `http://ADRESSE-DU-SERVEUR` (affichée par `./congo info`) : la page propose
+**CongoChat** et **CongoSearch**. Une fois installées, les deux applications trouvent
+le serveur seules et embarquent l’autorité CongoNet. Cette page est la seule chose
+servie sans chiffrement (port 80, `CONGO_HTTP_PORT=0` pour la fermer) ; l’APK
+téléchargée ainsi n’est donc pas protégée contre un appareil malveillant du même
+Wi-Fi — sur un réseau qui n’est pas le vôtre, transmettez plutôt le fichier
+directement (câble, Bluetooth).
+
+Les autres appareils (ordinateurs, autres
+navigateurs) doivent utiliser l’IP LAN du Mac comme serveur DNS et faire confiance
 à l’autorité de certification CongoNet. Les certificats existants sont conservés.
 Le DNS suit automatiquement les changements d’adresse DHCP de l’interface `en0`
 (vérification toutes les 5 secondes; TTL des réponses locales de 5 secondes). Pour
@@ -161,6 +172,9 @@ qui ne présente pas la preuve correcte est refusé.
 | --- | --- | --- |
 | `CONGO_PKI` | `~/CongoNetPKI` de l’utilisateur appelant | Certificats existants |
 | `CONGO_WEB_PORT` | `443` | HTTPS public et port utilisé par le robot |
+| `CONGO_HTTP_PORT` | `80` | Page d’installation des applications en HTTP simple ; `0` pour la désactiver |
+| `CONGO_DISCOVERY_PORT` | `24300` | Port UDP par lequel les applications Android trouvent le serveur |
+| `CONGOCHAT_COUNTRY` | `243` | Indicatif appliqué aux numéros CongoChat saisis sans indicatif |
 | `CONGO_REGISTRY_PORT` | `8443` | Registre ; fournir aussi au Web et au robot si modifié |
 | `CONGO_INDEX_PATH` | `data/sites.json` | Index partagé Web/robot/worker ; chemin alternatif pour tests |
 | `CONGO_DNS_PORT` | `53` | DNS UDP |
@@ -246,7 +260,9 @@ principal de publication de la console.
 ## CongoChat
 
 Messagerie du réseau : discussions, groupes, appels audio et vidéo, statuts et fil.
-La même interface sert le navigateur, Android et Mac.
+La même interface sert le navigateur, Android et Mac. Un compte = un numéro de
+téléphone, vérifié sur la carte SIM par l’application Android, et un code secret à
+6 chiffres ; `./congo chat` administre les comptes.
 
 - Navigateur : https://congochat.congo.cd
 - Android 9+ : [dist/CongoChat.apk](dist/CongoChat.apk)
@@ -260,11 +276,15 @@ Sources : `sites/chat` (interface), `services/congochat` (serveur),
 
 ## Navigateur CongoSearch
 
-Sources et documentation : [congosearch](congosearch/README.md). Binaires :
-[Android](congosearch/releases/CongoSearch-android.apk) et
-[macOS Intel 11.3+](congosearch/releases/CongoSearch-macOS-11.3-Intel.zip).
-Le bouton « Mode IA » de ces binaires pointe vers un service qui ne fait plus
-partie du projet.
+Navigateur Android du réseau : [dist/CongoSearch.apk](dist/CongoSearch.apk)
+(Android 9+). Il ouvre les sites CongoNet sans réglage DNS, reconnaît les
+certificats CongoNet et navigue aussi sur Internet quand le téléphone y a accès.
+Fonctions, fonctionnement et limites : [guide CongoSearch](docs/congosearch-android.md).
+Sources : `mobile/congosearch` ; la recherche de serveur est partagée avec CongoChat
+(`mobile/common`).
+
+Le dossier `congosearch/` garde les sources des anciennes versions macOS et Windows ;
+elles ne sont pas recompilées pour les nouveaux noms.
 
 ## Recompiler les applications
 
@@ -275,8 +295,8 @@ Les outils de compilation ne sont pas fournis.
   par variables d'environnement, décrites en tête du script.
 - **CongoChat Mac** : `sh desktop/congochat-mac/build.sh` (outils en ligne de
   commande Xcode).
-- **CongoSearch Android** : JDK 17 et SDK Android 36, `sdk.dir=…` dans
-  `local.properties`, puis `./gradlew assembleDebug` dans `congosearch/apps/android`.
+- **CongoSearch Android** : `sh scripts/build_congosearch.sh`, mêmes outils que
+  CongoChat Android.
 
 Les APK sont signées avec la clé `~/.android/debug.keystore` : la conserver pour
 que les mises à jour s'installent par-dessus les versions existantes.

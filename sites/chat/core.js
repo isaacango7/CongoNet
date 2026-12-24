@@ -66,7 +66,8 @@
     flip: 'M23 4v6h-6|M1 20v-6h6|M3.51 9a9 9 0 0 1 14.85-3.36L23 10|M1 14l4.64 4.36A9 9 0 0 0 20.49 15',
     incoming: 'M17 7L7 17|M17 17H7V7', outgoing: 'M7 17L17 7|M7 7h10v10', moon: 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z',
     eye: 'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z|M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', text: 'M4 7V4h16v3|M9 20h6|M12 4v16',
-    shield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', retry: 'M23 4v6h-6|M20.49 15a9 9 0 1 1-2.12-9.36L23 10',
+    shield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', desktop: 'M2 4h20v12H2z|M8 20h8|M12 16v4',
+    mobile: 'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z|M12 18h.01', sim: 'M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z|M9 12h6v6H9z', retry: 'M23 4v6h-6|M20.49 15a9 9 0 1 1-2.12-9.36L23 10',
   };
   function icon(name, cls) {
     const svg = document.createElementNS(NS, 'svg');
@@ -112,7 +113,7 @@
     }
     const json = (response.headers.get('Content-Type') || '').includes('json');
     const value = json ? await response.json() : await response.blob();
-    if (response.status === 401 && state.token && path !== '/api/token') { CC.signedOut(); throw new Error(value.error || 'Session expirée.'); }
+    if (response.status === 401 && state.token && !path.startsWith('/api/auth/')) { CC.signedOut(); throw new Error(value.error || 'Session expirée.'); }
     if (!response.ok) throw Object.assign(new Error((json && value.error) || 'Action impossible pour le moment.'), { status: response.status });
     return value;
   }
@@ -138,25 +139,37 @@
   const query = params => Object.entries(params).filter(([, v]) => v !== '' && v != null).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
   Object.assign(CC, { api, upload, query });
 
-  // ------------------------------------------------------------------ connexion
-  const sha256 = async text => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(x => x.toString(16).padStart(2, '0')).join('');
-  const random = () => [...crypto.getRandomValues(new Uint8Array(32))].map(x => x.toString(16).padStart(2, '0')).join('');
-  CC.beginLogin = async () => {
-    const verifier = random();
-    sessionStorage.setItem('cc-verifier', verifier);
-    location.href = `https://compte.congo.cd${location.port ? ':' + location.port : ''}/authorize?audience=congochat.congo.cd&challenge=${await sha256(verifier)}&state=${await sha256(verifier + ':state')}`;
+  // ------------------------------------------------------------------ connexion par numéro de téléphone
+  // L'application Android sait lire les cartes SIM et prouver un numéro ; le web se connecte avec numéro + code secret.
+  CC.phone = !!(native && native.phoneAuth);
+  const nativeWaits = {};
+  CC.askNative = (event, call) => new Promise(resolve => { (nativeWaits[event] = nativeWaits[event] || []).push(resolve); call(); });
+  CC.fromNative = (name, data) => {
+    data = data || {};
+    const waits = nativeWaits[name] || [];
+    nativeWaits[name] = [];
+    for (const resolve of waits) resolve(data);
+    CC.emit('native:' + name, data);
   };
-  async function finishLogin() {
-    const q = new URLSearchParams(location.search), code = q.get('code'), got = q.get('state');
-    if (!code && !got) return;
-    const verifier = sessionStorage.getItem('cc-verifier');
-    history.replaceState(null, '', '/' + location.hash);
-    if (!verifier || !got || got !== await sha256(verifier + ':state')) throw new Error('La connexion congolaise n’a pas pu être vérifiée. Recommencez.');
-    const result = await api('/api/token', { code, verifier });
-    sessionStorage.removeItem('cc-verifier');
+  CC.nativeAuth = async request => {
+    const result = await CC.askNative('auth', () => native.phoneAuth(JSON.stringify(request)));
+    if (!result.ok) throw Object.assign(new Error(result.error || 'Connexion impossible.'), { unverified: !!result.unverified, status: result.status, network: !!result.network });
+    return result;
+  };
+  CC.signedIn = result => {
     state.token = result.token;
     localStorage.setItem('cc-token', result.token);
-  }
+    location.replace('/');
+  };
+  let contactsAt = 0;
+  CC.contactsGranted = null;
+  CC.syncContacts = (ask, force) => {
+    if (!native || !native.contactsSync || (!force && Date.now() - contactsAt < 120000)) return false;
+    contactsAt = Date.now();
+    native.contactsSync(!!ask);
+    return true;
+  };
+  CC.on('native:contacts', data => { CC.contactsGranted = data.granted !== false; });
   CC.signedOut = () => {
     if (!state.token) return;
     state.token = '';
@@ -260,7 +273,9 @@
   // ------------------------------------------------------------------ personnes, noms, temps
   const TINTS = ['#0A66D8', '#D9480F', '#0E8F6E', '#A9328F', '#C2410C', '#1D7A9C', '#6D49C9', '#B4274B', '#4D7C0F', '#B7791F'];
   CC.tint = id => { let n = 0; for (const ch of String(id)) n = (n * 31 + ch.charCodeAt(0)) >>> 0; return TINTS[n % TINTS.length]; };
-  CC.nameOf = p => !p ? 'Compte Congolais' : p.display_name || [p.first_name, p.last_name].filter(Boolean).join(' ') || p.username || 'Compte Congolais';
+  // Le nom du répertoire du téléphone d'abord, comme dans une application d'appels ; sinon le nom choisi par la personne.
+  CC.nameOf = p => !p ? 'Compte CongoChat' : p.contact_name || p.display_name || [p.first_name, p.last_name].filter(Boolean).join(' ') || p.phone_text || 'Compte CongoChat';
+  CC.handleOf = p => !p ? '' : p.phone_text || (p.contact_name && p.display_name ? '~' + p.display_name : p.username && !/^t\d+$/.test(p.username) ? '@' + p.username : '');
   CC.firstName = p => CC.nameOf(p).split(' ')[0];
   CC.me = () => state.user || {};
   CC.isMe = id => !!state.user && id === state.user.id;
@@ -363,7 +378,7 @@
     return true;
   };
   CC.backDepth = () => backStack.length;
-  window.CongoChat = { back: () => CC.goBack() };
+  window.CongoChat = { back: () => CC.goBack(), native: (name, data) => CC.fromNative(name, data) };
 
   // ------------------------------------------------------------------ composants
   const layer = () => document.getElementById('layer');
@@ -511,11 +526,11 @@
   // ------------------------------------------------------------------ démarrage
   CC.boot = async () => {
     CC.applyTheme();
-    try { await finishLogin(); } catch (error) { CC.showLogin(error.message); return; }
     if (!state.token) { CC.showLogin(); return; }
     if (native) native.setSession(state.token);
     api('/api/media-session', {}).catch(() => {});
     CC.showApp();
+    CC.syncContacts(false);  // sans rien demander : seulement si l'accès aux contacts est déjà accordé
     syncLoop();
   };
   window.addEventListener('DOMContentLoaded', () => CC.boot());

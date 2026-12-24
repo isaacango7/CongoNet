@@ -20,8 +20,8 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 APP="$ROOT/mobile/congochat/app/src/main"
 DIST="$ROOT/dist"
 
-VERSION_NAME="${CONGOCHAT_VERSION_NAME:-1.0.0}"
-VERSION_CODE="${CONGOCHAT_VERSION_CODE:-10}"
+VERSION_NAME="${CONGOCHAT_VERSION_NAME:-1.1.0}"
+VERSION_CODE="${CONGOCHAT_VERSION_CODE:-11}"
 MIN_SDK=28
 TARGET_SDK=35
 
@@ -152,14 +152,17 @@ fi
     "$WORK/res.zip"
 
 step "Code Java (javac)"
-find "$APP/java" "$WORK/gen" -name '*.java' > "$WORK/sources.txt"
-"$JAVAC" -source 8 -target 8 -Xlint:-options -encoding UTF-8 \
-    -bootclasspath "$PLATFORM_JAR:$LAMBDA_STUBS" -d "$WORK/classes" "@$WORK/sources.txt"
+# Code commun aux applications CongoNet (connexion au réseau) et bibliothèques AndroidX fournies.
+COMMON="$ROOT/mobile/common/src"
+LIBS=$(find "$ROOT/mobile/libs" -name '*.jar' | sort | tr '\n' ':')
+find "$APP/java" "$COMMON" "$WORK/gen" -name '*.java' > "$WORK/sources.txt"
+"$JAVAC" -source 8 -target 8 -Xlint:-options -encoding UTF-8 -proc:none \
+    -bootclasspath "$PLATFORM_JAR:$LAMBDA_STUBS" -classpath "$LIBS" -d "$WORK/classes" "@$WORK/sources.txt"
 
 step "classes.dex (D8)"
 "$JAR" cf "$WORK/classes.jar" -C "$WORK/classes" .
 "$JAVA" -cp "$D8_JAR" com.android.tools.r8.D8 --release --min-api "$MIN_SDK" \
-    --lib "$PLATFORM_JAR" --output "$WORK/dex" "$WORK/classes.jar"
+    --lib "$PLATFORM_JAR" --output "$WORK/dex" "$WORK/classes.jar" $(find "$ROOT/mobile/libs" -name '*.jar' | sort)
 (cd "$WORK/dex" && zip -q -X "$WORK/base.apk" classes.dex)
 
 step "Alignement et signature"

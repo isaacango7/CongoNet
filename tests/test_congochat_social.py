@@ -18,6 +18,8 @@ class SocialTests(unittest.TestCase):
     request=fixture.CongoChatTests.request
     account=fixture.CongoChatTests.account
     login=fixture.CongoChatTests.login
+    APP=fixture.CongoChatTests.APP
+    PIN=fixture.CongoChatTests.PIN
     thread=fixture.CongoChatTests.thread
 
     def post(self,body='Bonjour le fil',client='post-test-client-0001'):

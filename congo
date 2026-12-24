@@ -139,10 +139,14 @@ show_info() {
 
 Adresse de ce serveur sur le réseau : $ip
 
-Sur chaque appareil (téléphone, ordinateur) du même réseau Wi-Fi :
+Téléphones Android du même Wi-Fi, sans aucun réglage :
+  ouvrir http://$ip dans le navigateur du téléphone, y télécharger
+  CongoChat et CongoSearch. Les applications trouvent ensuite ce serveur seules.
+
+Ordinateurs et autres navigateurs du même réseau :
   1. Régler le serveur DNS sur $ip (réglages Wi-Fi > DNS manuel).
   2. Installer le certificat d'autorité : $PKI_DIR/congonet-ca.crt
-     (CongoChat et CongoSearch l'intègrent déjà : rien à installer pour eux).
+     (aussi téléchargeable sur http://$ip/CongoNet-CA.crt).
 
 Sites :
   https://congo.cd            recherche
@@ -152,8 +156,7 @@ Sites :
   https://mytube.congo.cd     vidéos
   https://congonet.cd        présentation du réseau
 
-Applications : dist/CongoChat.apk, dist/CongoChat-mac.zip,
-               congosearch/releases/ (navigateur Android et macOS)
+Fichiers des applications : dist/CongoChat.apk, dist/CongoSearch.apk, dist/CongoChat-mac.zip
 
 Pour naviguer depuis ce serveur lui-même (macOS) : ./congo trust
 TEXT
@@ -216,6 +219,12 @@ case "${1:-}" in
     "$PY" -B scripts/pki_bundle.py command "$(lan_ip)" "${CONGO_WEB_PORT:-443}" || exit 1
     pid_of web >/dev/null || echo "Ce serveur est arrêté pour l'instant : le démarrer avec ./congo start avant d'installer l'autre machine."
     ;;
+  chat)
+    # Comptes CongoChat : liste, nouveau code secret, numéro pris par quelqu'un d'autre.
+    require_install
+    shift
+    "$PY" -B scripts/congochat_admin.py "$@"
+    ;;
   update)
     require_install
     git pull --ff-only || exit 1
@@ -234,6 +243,7 @@ CongoNet
   ./congo trust     macOS : naviguer sur congo.cd depuis ce serveur
   ./congo update    récupérer la dernière version depuis GitHub
   ./congo code      commande pour installer ce serveur à l'identique sur une autre machine
+  ./congo chat      comptes CongoChat : liste | code NUMÉRO (code oublié) | liberer NUMÉRO
 TEXT
     ;;
 esac

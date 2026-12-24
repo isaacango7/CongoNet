@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Un navigateur : les autorités du système pour tout Internet.
+     L'autorité de certification CongoNet (res/raw/congonet_ca.crt, copiée par scripts/build_congosearch.sh)
+     n'est reconnue QUE pour les noms du réseau (congo.cd, congonet.cd et leurs sous-domaines) : les sites
+     CongoNet s'ouvrent avec un cadenas valide sans rien installer sur le téléphone, et cette autorité ne
+     peut pas servir à se faire passer pour un autre site (banque, messagerie…).
+     Les pages http:// restent permises (elles sont signalées « Non sécurisé »). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">congo.cd</domain>
+        <domain includeSubdomains="true">congonet.cd</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/congonet_ca" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

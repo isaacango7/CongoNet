@@ -1,0 +1,89 @@
+/* Fichier fabriqué par scripts/build_compat_css.py à partir de app.css : ne pas modifier à la main.
+   Chargé seulement par les moteurs web sans « gap » pour les boîtes flexibles. */
+.btn > * + * { margin-left: 8px; }
+.login-art > * + * { margin-top: 18px; }
+.login-card > * + * { margin-top: 16px; }
+.login-field > * + * { margin-top: 6px; }
+.login-sims > * + * { margin-top: 12px; }
+.login-typing > * + * { margin-top: 12px; }
+.login-old > * + * { margin-top: 12px; }
+.sim > * + * { margin-left: 14px; }
+.login-wait > * + * { margin-left: 12px; }
+.info.form > * + * { margin-top: 14px; }
+@media (max-width: 820px) {
+  .login-art > * + * { margin-top: 12px; }
+}
+.rail > * + * { margin-top: 4px; }
+.tab > * + * { margin-top: 3px; }
+.bar > * + * { margin-left: 4px; }
+.search > * + * { margin-left: 8px; }
+.chips > * + * { margin-left: 8px; }
+.chip > * + * { margin-left: 6px; }
+.welcome > * + * { margin-top: 12px; }
+.welcome-note > * + * { margin-left: 6px; }
+.empty > * + * { margin-top: 8px; }
+.row > * + * { margin-left: 14px; }
+.row-text > * + * { margin-top: 1px; }
+.me-card > * + * { margin-left: 14px; }
+.chat-item > * + * { margin-left: 13px; }
+.ci-main > * + * { margin-top: 3px; }
+.ci-top > * + * { margin-left: 6px; }
+.ci-bottom > * + * { margin-left: 6px; }
+.ch-id > * + * { margin-left: 12px; }
+.sys span > * + * { margin-left: 6px; }
+.msg > * + * { margin-left: 6px; }
+.bubble.deleted .text > * + * { margin-left: 6px; }
+.fwd > * + * { margin-left: 4px; }
+.meta > * + * { margin-left: 3px; }
+.file > * + * { margin-left: 10px; }
+.reacts > * { margin: 0 4px 4px 0; }
+.react > * + * { margin-left: 3px; }
+.ap > * + * { margin-left: 10px; }
+.ap-wave > * + * { margin-left: 2px; }
+.compose-row > * + * { margin-left: 4px; }
+.compose-context > * + * { margin-left: 6px; }
+.compose-locked > * + * { margin-left: 12px; }
+.emoji-tabs > * + * { margin-left: 4px; }
+.rec-wave > * + * { margin-left: 2px; }
+.row-end > * + * { margin-left: 8px; }
+.stack > * + * { margin-top: 8px; }
+.menu-item > * + * { margin-left: 14px; }
+.menu-head > * + * { margin-left: 12px; }
+.quick-reacts > * + * { margin-left: 2px; }
+#toasts > * + * { margin-top: 8px; }
+.toast > * + * { margin-left: 14px; }
+.pv-file > * + * { margin-top: 4px; }
+.pv-send > * + * { margin-left: 8px; }
+.picked > * { margin: 0 6px 6px 0; }
+.pick-chip > * + * { margin-left: 6px; }
+.viewer-bar > * + * { margin-left: 6px; }
+.viewer-who > * + * { margin-left: 10px; }
+.viewer-who > span > * { margin: 0; }
+.viewer-who:not(:has(> .av)) > * { margin: 0; }
+.story-bars > * + * { margin-left: 4px; }
+.story-foot > * + * { margin-left: 8px; }
+.story-tools > * + * { margin-left: 8px; }
+.story-views > * + * { margin-left: 8px; }
+.swatches > * { margin: 0 8px 8px 0; }
+.info-head > * + * { margin-top: 6px; }
+.info-actions > * + * { margin-left: 10px; }
+.pill > * + * { margin-top: 4px; }
+.gallery-audio > * + * { margin-top: 4px; }
+.starred > * + * { margin-top: 6px; }
+.starred-top > * + * { margin-left: 8px; }
+.post-new > * + * { margin-left: 10px; }
+.post header > * + * { margin-left: 10px; }
+.post footer > * + * { margin-left: 4px; }
+.post-act > * + * { margin-left: 8px; }
+.comment > * + * { margin-left: 10px; }
+.call-top > * + * { margin-left: 6px; }
+.call-person > * + * { margin-top: 12px; }
+.call-controls > * + * { margin-left: 26px); }
+.call-btn > * + * { margin-top: 8px; }
+@media (max-width: 820px) {
+  .ch-id > * + * { margin-left: 10px; }
+}
+.media { height: calc(min(330px, 64vw) / var(--ratio)); }
+.gallery-item { height: 33vw; max-height: 240px; }
+.pv.many img, .pv.many video { height: 96px; }
+.call-local { height: calc(min(28vw, 150px) * 4 / 3); }

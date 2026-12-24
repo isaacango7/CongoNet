@@ -23,6 +23,140 @@ from congo_config import ROOT, PKI, index_path
 
 PORT = int(os.environ.get("CONGO_WEB_PORT", "443"))
 
+# Découverte : les applications CongoNet trouvent ce serveur sans réglage DNS.
+# Elles diffusent DISCOVERY_QUESTION sur le réseau local (UDP) ; le serveur
+# répond d'où il est, puis l'application vérifie son certificat en HTTPS.
+DISCOVERY_PORT = int(os.environ.get("CONGO_DISCOVERY_PORT", "24300"))
+DISCOVERY_QUESTION = b"CONGONET?"
+DISCOVERY_PATH = "/.well-known/congonet"
+
+
+def answer_discovery():
+    import socket
+    answer = json.dumps({"network": "CongoNet", "https": PORT}).encode()
+    try:
+        listener = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("0.0.0.0", DISCOVERY_PORT))
+    except OSError as error:
+        print(json.dumps({"service": "web", "event": "discovery-off", "error": str(error)}), flush=True)
+        return
+    while True:
+        try:
+            question, sender = listener.recvfrom(64)
+            if question.startswith(DISCOVERY_QUESTION):
+                listener.sendto(answer, sender)
+        except OSError:
+            continue
+
+
+# ============================================================
+# PORTE D'INSTALLATION (HTTP simple)
+# ============================================================
+# Un téléphone qui n'a encore rien de CongoNet (ni application, ni certificat)
+# ouvre http://ADRESSE-DU-SERVEUR dans son navigateur et y télécharge les
+# applications. Rien d'autre n'est servi en clair : les noms CongoNet sont
+# renvoyés vers HTTPS.
+
+HTTP_PORT = int(os.environ.get("CONGO_HTTP_PORT", "80"))
+INSTALL_FILES = {
+    "/CongoChat.apk": ("dist/CongoChat.apk", "application/vnd.android.package-archive"),
+    "/CongoSearch.apk": ("dist/CongoSearch.apk", "application/vnd.android.package-archive"),
+    "/CongoNet-CA.crt": ("CongoNet-CA.crt", "application/x-x509-ca-cert"),
+}
+INSTALL_APPS = (
+    ("CongoChat", "Messages, appels audio et vidéo, groupes et statuts. Votre compte, c’est votre numéro de téléphone."),
+    ("CongoSearch", "Le navigateur du réseau : les sites en .cd s’ouvrent directement et les certificats CongoNet sont déjà reconnus."),
+)
+INSTALL_HEAD = """<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0A66D8"><title>Installer CongoNet</title><style>
+*{box-sizing:border-box}body{margin:0;font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#0C1826;color:#EAF1FA}
+header{background:#0A66D8;padding:36px 22px 30px}header div,main{max-width:720px;margin:0 auto}
+h1{margin:0 0 8px;font-size:30px;line-height:1.15;letter-spacing:-.02em}header p{margin:0;color:#DCEAFF}
+main{padding:22px}article{background:#132337;border-radius:18px;padding:20px;margin-bottom:16px}
+h2{margin:0 0 4px;font-size:21px}article p{margin:0 0 16px;color:#B6C6DA}
+.get{display:block;text-align:center;background:#FFC928;color:#10233B;font-weight:700;text-decoration:none;border-radius:999px;padding:14px 18px}
+.get:focus-visible{outline:3px solid #fff;outline-offset:3px}small{display:block;margin-top:10px;color:#8FA3BC;text-align:center}
+h3{margin:26px 0 0;font-size:18px}ol{margin:6px 0 0;padding-left:22px;color:#C9D6E6}li{margin-bottom:8px}
+.more{color:#8FA3BC;font-size:15px;margin-top:26px}.more a{color:#9CC4FF}
+</style></head><body><header><div><h1>Installer CongoNet sur ce téléphone</h1>
+<p>Deux applications, aucun réglage : une fois installées, elles trouvent le réseau toutes seules dès que le téléphone est sur ce Wi-Fi.</p></div></header><main>"""
+INSTALL_FOOT = """<h3>Comment faire</h3><ol>
+<li>Appuyez sur « Télécharger ». Si le navigateur prévient que ce type de fichier peut être dangereux, choisissez « Télécharger quand même ».</li>
+<li>Ouvrez le fichier téléchargé. Si Android le demande, autorisez l’installation depuis votre navigateur.</li>
+<li>Ouvrez l’application en restant connecté à ce Wi-Fi.</li></ol>
+<p class="more">Sur un ordinateur : réglez son DNS sur l’adresse de ce serveur, installez le <a href="/CongoNet-CA.crt">certificat CongoNet</a>, puis ouvrez https://congo.cd.</p>
+</main></body></html>"""
+
+
+def install_page():
+    cards = []
+    for name, text in INSTALL_APPS:
+        apk = ROOT / "dist" / (name + ".apk")
+        if not apk.is_file():
+            continue
+        version = ROOT / "dist" / (name + ".version")
+        detail = "Android 9 ou plus récent, %s Ko" % format(round(apk.stat().st_size / 1024), ",d").replace(",", " ")
+        if version.is_file():
+            detail = "Version %s, %s" % (html.escape(version.read_text().strip()), detail)
+        cards.append('<article><h2>%s</h2><p>%s</p><a class="get" href="/%s.apk" download>Télécharger %s</a><small>%s</small></article>' % (name, text, name, name, detail))
+    return (INSTALL_HEAD + "".join(cards) + INSTALL_FOOT).encode()
+
+
+class InstallHandler(BaseHTTPRequestHandler):
+    server_version = "CongoNet"
+
+    def do_GET(self):
+        host = self.headers.get("Host", "").split(":")[0].lower().rstrip(".")
+        path = self.path.split("?", 1)[0]
+        if host in ("congo.cd", "congonet.cd") or host.endswith((".congo.cd", ".congonet.cd")):
+            self.send_response(308)
+            self.send_header("Location", "https://%s%s%s" % (host, "" if PORT == 443 else ":%d" % PORT, self.path))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if path in INSTALL_FILES:
+            name, kind = INSTALL_FILES[path]
+            target = ROOT / name
+            if not target.is_file():
+                self.send_error(404)
+                return
+            body, headers = target.read_bytes(), {"Content-Disposition": 'attachment; filename="%s"' % path[1:]}
+        elif path == "/":
+            body, kind, headers = install_page(), "text/html; charset=utf-8", {}
+        else:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for key, value in headers.items():
+            self.send_header(key, value)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    do_HEAD = do_GET
+
+    def log_error(self, format, *args):
+        pass  # déjà noté par log_request
+
+    def log_message(self, format, *args):
+        print(json.dumps({"service": "web", "event": "install", "path": self.path.split("?", 1)[0], "timestamp": datetime.now(timezone.utc).isoformat()}), flush=True)
+
+
+def open_install_door():
+    """Écoute en HTTP simple ; sans effet si le port est pris ou désactivé (CONGO_HTTP_PORT=0)."""
+    if not HTTP_PORT:
+        return None
+    try:
+        return ThreadingHTTPServer(("0.0.0.0", HTTP_PORT), InstallHandler)
+    except OSError as error:
+        print(json.dumps({"service": "web", "event": "install-door-off", "port": HTTP_PORT, "error": str(error)}), flush=True)
+        return None
+
 
 # ============================================================
 # SITES STATIQUES
@@ -653,8 +787,6 @@ header {{
 
     align-items: center;
 
-    gap: 28px;
-
     overflow-x: auto;
 
     scrollbar-width: none;
@@ -667,6 +799,9 @@ header {{
     display: none;
 }}
 
+.tab + .tab {{
+    margin-left: 28px;
+}}
 .tab {{
 
     color: #777;
@@ -721,11 +856,13 @@ main {{
     display: flex;
 
     align-items: center;
-
-    gap: 12px;
 }}
 
 .favicon-box {{
+
+    margin-right: 12px;
+
+    flex: none;
 
     width: 44px;
 
@@ -849,7 +986,7 @@ main {{
 
     <div class="logo">
 
-        CongoNet<span class="search-word">Search</span>
+        Congo<span class="search-word">Search</span>
 
     </div>
 
@@ -1134,13 +1271,16 @@ body {
     color: #777;
 }
 
+.status > * + * {
+
+    margin-left: 8px;
+}
+
 .status {
 
     display: flex;
 
     align-items: center;
-
-    gap: 8px;
 
     color: #888;
 
@@ -1665,6 +1805,13 @@ class Handler(
     do_OPTIONS = do_POST
     do_HEAD = do_POST
 
+    def network_card(self):
+        """Carte de visite du réseau : une application vérifie ainsi qu'elle parle bien à un serveur CongoNet."""
+        if self.path.split('?', 1)[0] != DISCOVERY_PATH:
+            return False
+        self.send_json({"network": "CongoNet", "https": PORT})
+        return True
+
     def pki_transfer(self):
         """Remet les certificats, scellés, à une nouvelle machine qui présente le code de ./congo code."""
         if self.path.split('?', 1)[0] != '/.well-known/congonet-pki':
@@ -1678,7 +1825,7 @@ class Handler(
         return True
 
     def do_GET(self):
-        if self.pki_transfer() or self.platform_request():
+        if self.network_card() or self.pki_transfer() or self.platform_request():
             return
 
         host = (
@@ -1957,6 +2104,11 @@ class Handler(
 # ============================================================
 
 def run_server():
+    import threading
+    threading.Thread(target=answer_discovery, daemon=True).start()
+    door = open_install_door()
+    if door:
+        threading.Thread(target=door.serve_forever, daemon=True).start()
     server = ThreadingHTTPServer(
         (
             "0.0.0.0",

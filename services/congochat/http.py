@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit, unquote
 from services.platform import http as web
 from services.platform import store as s
 from . import store as f
-from . import social, rtc
+from . import social, rtc, phone
 
 HOSTS = ('congochat.congo.cd', 'chat.congo.cd')
 SITE = s.ROOT / 'sites/chat'
@@ -165,9 +165,24 @@ def handle(h):
             expected += ':' + os.environ['CONGO_WEB_PORT']
         if origin and origin != expected:
             raise s.Problem('Origine de requête refusée.', 403)
-        if h.command == 'POST' and path == '/api/token':
-            s.limit('congochat-token:' + h.client_address[0], 60)
-            result = f.exchange(json_body(h))
+        # ----- connexion par numéro de téléphone
+        app = h.headers.get('X-CongoChat-App', '')
+        if h.command == 'POST' and path == '/api/auth/check':
+            s.limit('congochat-check:' + h.client_address[0], 60, 600)
+            web.respond(h, phone.check(json_body(h)))
+            return True
+        if h.command == 'POST' and path == '/api/auth/register':
+            # Un compte se crée seulement depuis l'application Android, qui vérifie le numéro sur la carte SIM.
+            # Un navigateur envoie toujours « Origin » : sa demande est refusée.
+            if origin or not app.startswith('android/'):
+                raise s.Problem('Créez votre compte depuis l’application CongoChat pour Android : elle vérifie votre numéro sur la carte SIM.', 403)
+            s.limit('congochat-register-ip:' + h.client_address[0], 20, 3600)
+            result = phone.register(json_body(h))
+            web.respond(h, result, 201, set_cookies=[media_cookie(result['token'])])
+            return True
+        if h.command == 'POST' and path == '/api/auth/login':
+            s.limit('congochat-login-ip:' + h.client_address[0], 40, 900)
+            result = phone.login(json_body(h), 'android' if app.startswith('android/') and not origin else 'web', h.headers.get('User-Agent', ''))
             web.respond(h, result, set_cookies=[media_cookie(result['token'])])
             return True
         auth = h.headers.get('Authorization', '')
@@ -194,6 +209,8 @@ def handle(h):
         elif get and path == '/api/users':
             s.limit('congochat-directory:' + user, 240, 60)
             web.respond(h, f.users(user, arg('q')))
+        elif get and path == '/api/devices':
+            web.respond(h, phone.devices(user, token))
         elif get and path == '/api/feed':
             web.respond(h, social.feed(user, arg('before'), arg('videos', '0') == '1'))
 
@@ -276,9 +293,14 @@ def handle(h):
         elif h.command == 'POST' and path == '/api/media-session':
             web.respond(h, {'ok': True}, set_cookies=[media_cookie(token)])
         elif h.command == 'POST' and path == '/api/logout':
-            with s.db(True) as c:
-                c.execute('DELETE FROM congochat_tokens WHERE token_hash=?', (s.digest(token),))
-            web.respond(h, {'ok': True}, set_cookies=[media_cookie('', clear=True)])
+            web.respond(h, phone.logout(token), set_cookies=[media_cookie('', clear=True)])
+        elif h.command == 'POST' and path == '/api/device-remove':
+            web.respond(h, phone.remove_device(user, json_body(h)))
+        elif h.command == 'POST' and path == '/api/pin':
+            web.respond(h, phone.change_pin(user, token, json_body(h)))
+        elif h.command == 'POST' and path == '/api/contacts':
+            s.limit('congochat-contacts:' + user, 60, 3600)
+            web.respond(h, phone.sync_contacts(user, json_body(h, 2 * 1024 * 1024)))
         elif h.command == 'POST' and path.startswith('/api/'):
             s.limit('congochat-write:' + user, 1800, 60)
             web.respond(h, f.action(user, path.removeprefix('/api/'), json_body(h)))

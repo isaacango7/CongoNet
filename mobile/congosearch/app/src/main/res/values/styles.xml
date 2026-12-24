@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Deux thèmes complets : l'application choisit elle-même (réglage « Thème » ou thème du système),
+         sans dépendre du qualificateur -night. Les couleurs de l'interface viennent de Ui.java. -->
+    <style name="Clair" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/fond_clair</item>
+        <item name="android:colorAccent">@color/azur</item>
+        <item name="android:colorPrimary">@color/azur</item>
+        <item name="android:textColorHighlight">@color/selection_clair</item>
+        <item name="android:statusBarColor">@color/barre_claire</item>
+        <item name="android:navigationBarColor">@color/barre_claire</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <style name="Sombre" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/fond_sombre</item>
+        <item name="android:colorAccent">@color/azur_clair</item>
+        <item name="android:colorPrimary">@color/azur_clair</item>
+        <item name="android:textColorHighlight">@color/selection_sombre</item>
+        <item name="android:statusBarColor">@color/barre_sombre</item>
+        <item name="android:navigationBarColor">@color/barre_sombre</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

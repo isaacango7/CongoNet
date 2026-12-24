@@ -241,7 +241,8 @@ final class Api {
         if (token.isEmpty()) {
             throw new Failure(401, "Session absente");
         }
-        HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
+        // Par le relais CongoNet : le serveur est trouvé sans dépendre du DNS du téléphone.
+        HttpsURLConnection connection = (HttpsURLConnection) url.openConnection(cd.congo.net.CongoNet.get(c).proxy());
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(10000);
         connection.setReadTimeout(readTimeoutMs);
@@ -301,6 +302,37 @@ final class Api {
         HttpsURLConnection connection = open(c, path, "POST", readTimeoutMs);
         try {
             byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+            connection.setRequestProperty("Content-Type", "application/json");
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setDoOutput(true);
+            connection.setFixedLengthStreamingMode(bytes.length);
+            try (OutputStream out = connection.getOutputStream()) {
+                out.write(bytes);
+            }
+            return answer(connection);
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    /**
+     * Création de compte ou connexion : requête sans jeton, signée du nom de l'application et sans en-tête
+     * Origin. Le serveur n'accepte la création d'un compte que sous cette forme, jamais depuis une page.
+     */
+    static JSONObject postPublic(Context c, String path, JSONObject body) throws IOException {
+        if (!"/api/auth/register".equals(path) && !"/api/auth/login".equals(path)) {
+            throw new IOException("Adresse invalide");
+        }
+        HttpsURLConnection connection = (HttpsURLConnection) new URL(BASE + path).openConnection(cd.congo.net.CongoNet.get(c).proxy());
+        try {
+            byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(10000);
+            connection.setReadTimeout(20000);
+            connection.setRequestMethod("POST");
+            connection.setUseCaches(false);
+            connection.setRequestProperty("User-Agent", "CongoChatAndroid/" + version(c));
+            connection.setRequestProperty("X-CongoChat-App", "android/" + version(c));
             connection.setRequestProperty("Content-Type", "application/json");
             connection.setRequestProperty("Accept", "application/json");
             connection.setDoOutput(true);

@@ -18,10 +18,16 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Numéro de téléphone : lire les numéros des cartes SIM ; contacts : retrouver ceux qui ont CongoChat.
+         Aucune permission SMS : le SMS de vérification est envoyé par l'utilisateur depuis sa messagerie. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <!-- Applications que la coquille peut lancer : appareil photo (pièces jointes) et navigateur (liens externes). -->
     <queries>
@@ -31,6 +37,10 @@
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.BROWSABLE" />
             <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="smsto" />
         </intent>
     </queries>
 
@@ -89,6 +99,9 @@
 
         <!-- Actions des notifications : répondre, marquer comme lu, refuser un appel. -->
         <receiver android:name=".ReplyReceiver" android:exported="false" />
+
+        <!-- SMS de vérification du numéro : remis par Android grâce à un jeton propre à l'application. -->
+        <receiver android:name=".SmsProofReceiver" android:exported="false" />
 
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Généré par mobile/congosearch/outils/icones.py : ne pas modifier à la main. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12.00,3.40 L14.07,9.76 L20.75,9.76 L15.34,13.69 L17.41,20.04 L12.00,16.11 L6.59,20.04 L8.66,13.69 L3.25,9.76 L9.93,9.76 Z"
+        android:fillColor="#FF000000" />
+</vector>
