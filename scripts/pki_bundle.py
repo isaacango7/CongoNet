@@ -12,6 +12,8 @@ Sur la nouvelle machine (appelé par install.sh) :
 Sur une machine déjà installée, que les applications ne reconnaissent pas :
   pki_bundle.py adopt [ADRESSE] [CODE]  trouve le serveur d'origine sur le réseau, demande le
                                         code de ./congo code et remplace les certificats
+  pki_bundle.py adopt DOSSIER           sans code : reprend un dossier CongoNetPKI copié du
+                                        serveur d'origine (clé USB)
 Sur n'importe quel serveur :
   pki_bundle.py apps                    prévient si les applications Android de dist/ ne
                                         reconnaissent pas les certificats de ce serveur
@@ -70,9 +72,11 @@ def wanted():
 
 
 def restore():
-    code = congo_pki.normalize(os.environ.get('CONGO_PKI_CODE', ''))
-    if not code:
+    if not os.environ.get('CONGO_PKI_CODE', '').strip():
         fail('code absent : le fournir dans CONGO_PKI_CODE.')
+    code, blame = congo_pki.reading(os.environ['CONGO_PKI_CODE'])
+    if blame:
+        fail(blame, WRONG_CODE)
     origin = os.environ.get('CONGO_PKI_FROM', '').strip()
     bundle = congo_pki.find_bundle()
     try:
@@ -94,7 +98,11 @@ def restore():
             kept = congo_pki.set_aside()
         congo_pki.install(files)
     except congo_pki.WrongCode as error:
-        fail(error, WRONG_CODE)
+        message = str(error)
+        print(message[:1].upper() + message[1:], file=sys.stderr)
+        print(f'Code compris : {congo_pki.pretty(code)}', file=sys.stderr)
+        code_help(f'le serveur d’origine {origin}' if origin and not bundle else 'la machine qui a créé ce fichier')
+        raise SystemExit(WRONG_CODE)
     except congo_pki.Unavailable as error:
         fail(error)
     print(f'Certificats repris ({source}) : {congo_pki.PKI}')
@@ -114,11 +122,43 @@ def ask(question):
         return ''
 
 
+def code_help(source):
+    """Quand un code de la bonne forme est refusé : où regarder, plutôt qu'un simple « refusé »."""
+    print(f'  1. Le code est celui qu’affiche « ./congo code » sur {source}, et non sur cette machine.', file=sys.stderr)
+    print('  2. Comparez la ligne « Code compris » avec cet écran-là, caractère par caractère :', file=sys.stderr)
+    print('     2 et Z, 5 et S, 8 et B se ressemblent. « ./congo code » donne aussi le code à dicter.', file=sys.stderr)
+
+
+def finish(files, source):
+    """Remplace les certificats de cette machine par ceux reçus ; les anciens sont rangés, jamais détruits."""
+    if congo_pki.has_certificates() and congo_pki.same_authority(files):
+        print(f'Cette machine a déjà les certificats du serveur d’origine ({congo_pki.PKI}) : rien à changer.')
+        raise SystemExit(NOTHING_TO_DO)
+    kept = congo_pki.set_aside() if congo_pki.has_certificates() else None
+    congo_pki.install(files)
+    print(f'Certificats du serveur d’origine installés ({source}) : {congo_pki.PKI}')
+    if kept:
+        print(f'Les anciens certificats de cette machine sont rangés dans {kept}')
+    if congo_pki.unknown_to_apps():
+        print('ATTENTION : ces certificats ne sont pas ceux que les applications de dist/ reconnaissent.')
+        print('Ils viennent d’une machine qui n’est pas le serveur d’origine, ou dist/ est ancien (./congo update).')
+    else:
+        print('CongoChat, CongoSearch et Congo GPT reconnaîtront ce serveur dès son redémarrage.')
+    print('Pour que les téléphones rejoignent cette machine, éteindre l’autre serveur : y taper  ./congo stop')
+
+
 def adopt(address='', code=''):
     """./congo certificats : donne à cette machine les certificats du serveur d'origine, pour que les
     applications des téléphones la reconnaissent. Deux réponses à donner au plus : l'adresse si le
-    serveur d'origine n'est pas trouvé tout seul, et le code qu'il affiche avec ./congo code."""
+    serveur d'origine n'est pas trouvé tout seul, et le code qu'il affiche avec ./congo code.
+    Sans code : ./congo certificats DOSSIER, avec le dossier CongoNetPKI copié du serveur d'origine."""
     import congo_lan
+    if address and Path(address).expanduser().is_dir():
+        try:
+            files = congo_pki.folder_files(address)
+        except congo_pki.Unavailable as error:
+            fail(error)
+        return finish(files, f'dossier {address}')
     if congo_pki.has_certificates() and not congo_pki.unknown_to_apps() and not address:
         print('Les applications des téléphones reconnaissent déjà ce serveur : rien à changer.')
         raise SystemExit(NOTHING_TO_DO)
@@ -145,37 +185,37 @@ def adopt(address='', code=''):
             address = ask('Adresse du serveur d’origine (laisser vide pour arrêter) : ')
             if not address:
                 fail('rien n’a été changé.')
-    files = None
-    for attempt in range(3):
-        entered = congo_pki.normalize(code or ask('Code affiché par « ./congo code » sur le serveur d’origine : '))
+    source = f'le serveur d’origine {address}' if address else 'la machine qui a créé ce fichier'
+    files, refused, unreadable = None, 0, 0
+    while files is None:
+        typed = code or ask(f'Code affiché par « ./congo code » sur {source} : ')
         code = ''
-        if not entered:
+        if not typed:
             fail('rien n’a été changé.')
+        entered, blame = congo_pki.reading(typed)
+        if blame:
+            # Un code mal tapé n'est pas envoyé : il serait refusé sans que l'on sache pourquoi.
+            unreadable += 1
+            print(blame, file=sys.stderr)
+            if unreadable >= 6:
+                fail('code illisible six fois : rien n’a été changé.', WRONG_CODE)
+            continue
+        print(f'Code compris : {congo_pki.pretty(entered)}')
         try:
             blob = bundle.read_bytes() if bundle and not address else congo_pki.fetch(address, entered)
             files = congo_pki.unseal(blob, entered)
-            break
         except congo_pki.WrongCode as error:
+            refused += 1
             message = str(error)
-            print(message[:1].upper() + message[1:] + (' Recommencez.' if attempt < 2 else ''), file=sys.stderr)
+            print(message[:1].upper() + message[1:], file=sys.stderr)
+            code_help(source)
+            if refused >= 3:
+                fail('trois codes refusés : rien n’a été changé. Sans code : copier le dossier CongoNetPKI du serveur '
+                     'd’origine sur une clé USB, puis taper  ./congo certificats CHEMIN-DU-DOSSIER', WRONG_CODE)
+            print('Recommencez.', file=sys.stderr)
         except congo_pki.Unavailable as error:
             fail(error)
-    if files is None:
-        fail('trois codes refusés : rien n’a été changé.', WRONG_CODE)
-    if congo_pki.has_certificates() and congo_pki.same_authority(files):
-        print(f'Cette machine a déjà les certificats du serveur d’origine ({congo_pki.PKI}) : rien à changer.')
-        raise SystemExit(NOTHING_TO_DO)
-    kept = congo_pki.set_aside() if congo_pki.has_certificates() else None
-    congo_pki.install(files)
-    print(f'Certificats du serveur d’origine installés : {congo_pki.PKI}')
-    if kept:
-        print(f'Les anciens certificats de cette machine sont rangés dans {kept}')
-    strangers = congo_pki.unknown_to_apps()
-    if strangers:
-        print('Les applications de dist/ sont plus anciennes que ces certificats : taper  ./congo update')
-    else:
-        print('CongoChat, CongoSearch et Congo GPT reconnaîtront ce serveur dès son redémarrage.')
-    print('Pour que les téléphones rejoignent cette machine, éteindre l’autre serveur : y taper  ./congo stop')
+    finish(files, source)
 
 
 APPS_UNKNOWN = 3
@@ -203,6 +243,14 @@ def apps():
 def install_command(address, port):
     if not congo_pki.local_files():
         fail(f'certificats incomplets dans {congo_pki.PKI} : lancer d’abord scripts/setup_pki.py.')
+    if congo_pki.unknown_to_apps():
+        # Le code de cette machine ouvrirait des certificats que les applications refusent :
+        # le taper ailleurs ne servirait à rien, et c'est une confusion facile entre deux machines.
+        print('Cette machine n’est pas le serveur d’origine : les applications des téléphones ne reconnaissent', file=sys.stderr)
+        print('pas ses certificats, son code ne sert donc à rien.', file=sys.stderr)
+        print('  1. sur le serveur d’origine (celui avec lequel les applications fonctionnent) :  ./congo code', file=sys.stderr)
+        print('  2. sur cette machine-ci :  ./congo certificats   puis le code affiché à l’étape 1', file=sys.stderr)
+        raise SystemExit(APPS_UNKNOWN)
     try:
         code = congo_pki.pretty(congo_pki.ensure_code())
     except congo_pki.Unavailable as error:
@@ -218,7 +266,12 @@ def install_command(address, port):
     print('  ./congo certificats')
     print('')
     print(f'puis, quand il le demande, ce code :  {code}')
-    print(f'(et, s’il demande l’adresse de ce serveur :  {origin})')
+    print(f'  à dicter :  {congo_pki.spell(code)}')
+    print('  (lettres et chiffres seulement ; jamais 0, 1, I, L, O ni U ; majuscules ou minuscules, tirets facultatifs)')
+    print(f'S’il demande l’adresse de ce serveur :  {origin}')
+    print('')
+    print('Sans code à taper : copier le dossier CongoNetPKI de ce serveur sur une clé USB, puis, sur')
+    print('l’autre machine :  ./congo certificats CHEMIN-DU-DOSSIER   (effacer ensuite le dossier de la clé).')
     print('')
     print('Machine neuve, sans CongoNet ? Y taper cette seule commande :')
     print('')

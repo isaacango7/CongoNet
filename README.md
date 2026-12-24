@@ -58,6 +58,21 @@ services. Si le serveur d'origine n'est pas trouvé tout seul, il demande son
 adresse (affichée par `./congo code`). Les applications déjà installées sur les
 téléphones fonctionnent ensuite sans être réinstallées.
 
+Le code se tape en majuscules ou en minuscules, avec ou sans tirets ; il ne contient
+jamais 0, 1, I, L, O ni U. La commande affiche le code qu'elle a compris et dit ce
+qui cloche s'il est mal tapé (caractère manquant, chiffre tapé sans la touche
+Majuscule). `./congo code` ne s'utilise que sur le serveur d'origine : sur une
+machine que les applications ne reconnaissent pas, il refuse d'afficher un code.
+
+**Sans code à taper.** Copier le dossier `~/CongoNetPKI` du serveur d'origine sur
+une clé USB, puis sur la machine à réparer :
+
+```sh
+./congo certificats /chemin/vers/CongoNetPKI
+```
+
+Ce dossier contient les clés privées du réseau : l'effacer de la clé USB ensuite.
+
 **Un seul serveur allumé à la fois.** Une application garde le dernier serveur
 qu'elle a reconnu tant qu'il répond : pour que les téléphones rejoignent une
 autre machine, taper `./congo stop` sur l'ancienne. `./congo status` signale les
@@ -196,6 +211,7 @@ qui ne présente pas la preuve correcte est refusé.
 | Variable | Valeur par défaut | Usage |
 | --- | --- | --- |
 | `CONGO_PKI` | `~/CongoNetPKI` de l’utilisateur appelant | Certificats existants |
+| `CONGO_DIST` | `dist/` | Dossier des applications distribuées, pour vérifier qu'elles reconnaissent ce serveur |
 | `CONGO_WEB_PORT` | `443` | HTTPS public et port utilisé par le robot |
 | `CONGO_HTTP_PORT` | `80` | Page d’installation des applications en HTTP simple ; `0` pour la désactiver |
 | `CONGO_DISCOVERY_PORT` | `24300` | Port UDP par lequel les applications Android trouvent le serveur |

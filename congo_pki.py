@@ -76,6 +76,35 @@ def pretty(code):
     return '-'.join(code[index:index + 5] for index in range(0, len(code), 5))
 
 
+DIGITS = {'2': 'deux', '3': 'trois', '4': 'quatre', '5': 'cinq', '6': 'six', '7': 'sept', '8': 'huit', '9': 'neuf'}
+# Touches des chiffres d'un clavier français, frappées sans la touche Majuscule.
+UNSHIFTED = set('&É"\'(§È!ÇÀ_')
+
+
+def spell(code):
+    """Le code tel qu'on le dicterait : les chiffres en toutes lettres, pour ne pas confondre 2 et Z, 5 et S, 8 et B."""
+    return '  –  '.join(' '.join(DIGITS.get(char, char) for char in group) for group in pretty(code).split('-'))
+
+
+def reading(text):
+    """Ce qui est compris d'un code tapé à la main. Rend (code, reproche) : le reproche est vide si le code
+    a la bonne forme ; sinon il dit ce qui cloche, au lieu de laisser le serveur répondre « refusé »."""
+    typed = (text or '').strip().upper()
+    code = normalize(typed)
+    foreign = sorted({char for char in code if char not in ALPHABET})
+    if len(code) == CODE_LENGTH and not foreign:
+        return code, ''
+    ignored = sorted({char for char in typed if not re.fullmatch(r'[A-Z0-9\s-]', char)})
+    blame = [f'Ce code compte {CODE_LENGTH} caractères, en {CODE_LENGTH // 5} groupes de 5 ; '
+             + (f'{len(code)} ont été compris : {pretty(code)}.' if code else 'aucun n’a été compris.')]
+    if ignored:
+        blame.append('Caractères ignorés : ' + ' '.join(ignored) + '.'
+                     + (' Sur un clavier français, les chiffres se tapent en maintenant la touche Majuscule.' if UNSHIFTED & set(ignored) else ''))
+    if foreign:
+        blame.append('Il ne contient jamais 0, 1, I, L, O ni U ; vous avez tapé : ' + ' '.join(foreign) + '.')
+    return code, ' '.join(blame)
+
+
 def read_code():
     try:
         return normalize(code_file().read_text())
@@ -174,11 +203,21 @@ def fetch(address, code, timeout=20):
         raise Unavailable(f'serveur d’origine injoignable à {address} ({error}). Le démarrer (./congo start) '
                           'et relier les deux machines au même réseau.') from None
     if response.status == 404:
-        raise WrongCode('le serveur d’origine refuse ce code. S’il est juste, mettre ce serveur à jour : '
-                        './congo update puis ./congo restart.')
+        raise WrongCode(f'le serveur d’origine {address} refuse ce code.')
     if response.status != 200:
         raise Unavailable(f'réponse inattendue du serveur d’origine : {response.status}.')
     return body
+
+
+def folder_files(folder):
+    """Les certificats d'un dossier CongoNetPKI copié tel quel (clé USB), sans code."""
+    folder = Path(folder).expanduser()
+    if not (folder / 'congonet-ca.crt').is_file() and (folder / 'CongoNetPKI').is_dir():
+        folder = folder / 'CongoNetPKI'
+    missing = [name for name in paths() if not (folder / name).is_file()]
+    if missing:
+        raise Unavailable(f'le dossier {folder} n’est pas un dossier CongoNetPKI complet : il y manque ' + ', '.join(missing) + '.')
+    return {name: (folder / name).read_bytes() for name in paths()}
 
 
 def find_bundle():
@@ -226,6 +265,11 @@ def app_authority(apk):
     return None
 
 
+def apps_folder(folder=None):
+    """Dossier des applications distribuées : dist/, ou celui de CONGO_DIST."""
+    return Path(folder or os.environ.get('CONGO_DIST') or Path(__file__).resolve().parent / 'dist')
+
+
 def unknown_to_apps(folder=None):
     """Applications de dist/ qui ne reconnaîtront pas ce serveur : l'autorité qu'elles embarquent
     n'est pas la sienne. Elles le déclareraient « introuvable » alors que les sites s'ouvrent
@@ -233,8 +277,7 @@ def unknown_to_apps(folder=None):
     mine = authority()
     if mine is None:
         return []
-    folder = Path(folder) if folder else Path(__file__).resolve().parent / 'dist'
-    return [name for name in APPS if app_authority(folder / name) not in (None, mine)]
+    return [name for name in APPS if app_authority(apps_folder(folder) / name) not in (None, mine)]
 
 
 def same_authority(files):

@@ -106,7 +106,7 @@ def apps_authority():
     """L'autorité à laquelle les applications Android font confiance : celle qu'elles embarquent (dist/),
     à défaut celle de cette machine. Certificat au format DER, ou None."""
     import congo_pki
-    folder = Path(__file__).resolve().parent / 'dist'
+    folder = congo_pki.apps_folder()
     for name in congo_pki.APPS:
         found = congo_pki.app_authority(folder / name)
         if found:

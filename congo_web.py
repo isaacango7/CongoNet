@@ -1840,6 +1840,9 @@ class Handler(
             return False
         import congo_pki
         sealed = congo_pki.sealed_for(self.headers.get('Authorization'))
+        # Qui a demandé les clés du réseau, et avec quel résultat : jamais le code ni sa preuve.
+        print(json.dumps({"service": "web", "event": "certificats", "result": "refusés" if sealed is None else "remis",
+                          "from": self.client_address[0], "timestamp": datetime.now(timezone.utc).isoformat()}), flush=True)
         if sealed is None:
             self.send_error(404)
         else:

@@ -45,9 +45,11 @@ class Base(unittest.TestCase):
     def run_script(self, pki, *arguments, **settings):
         environment = {key: value for key, value in os.environ.items() if not key.startswith('CONGO_')}
         # Dossier personnel vide : aucun fichier copié n'y est trouvé par hasard.
-        environment.update(CONGO_PKI=str(pki), HOME=str(self.base / 'maison'))
+        # Aucune application distribuée, sauf si le test en fournit : les vraies de dist/ ne s'en mêlent pas.
+        environment.update(CONGO_PKI=str(pki), HOME=str(self.base / 'maison'), CONGO_DIST=str(self.base / 'sans-applications'))
         environment.update({key: str(value) for key, value in settings.items()})
-        return subprocess.run([sys.executable, '-B', str(SCRIPT), *arguments], env=environment,
+        keyboard = environment.pop('keyboard', None)
+        return subprocess.run([sys.executable, '-B', str(SCRIPT), *arguments], env=environment, input=keyboard,
                               capture_output=True, text=True, timeout=180)
 
     def assert_same_certificates(self):
@@ -214,11 +216,46 @@ class AppsTrustTests(Base):
         if not (ROOT / 'dist' / 'CongoChat.apk').is_file():
             self.skipTest('dist/CongoChat.apk absent')
         (self.origin / 'congonet-ca.crt').write_bytes(self.pem)
-        refused = self.run_script(self.origin, 'apps')
+        refused = self.run_script(self.origin, 'apps', CONGO_DIST=ROOT / 'dist')
         self.assertEqual(refused.returncode, 3)
         self.assertIn('ne reconnaîtront pas ce serveur', refused.stdout)
         self.assertIn('./congo code', refused.stdout)
-        self.assertEqual(self.run_script(self.base / 'vide', 'apps').returncode, 0)
+        self.assertEqual(self.run_script(self.base / 'vide', 'apps', CONGO_DIST=ROOT / 'dist').returncode, 0)
+
+    def test_code_is_shown_only_by_the_server_the_applications_recognise(self):
+        # Deux machines, deux codes : celui d'une machine que les applications refusent ne sert à rien,
+        # et le taper sur l'autre machine fait croire que « le code est refusé ».
+        (self.origin / 'congonet-ca.crt').write_bytes(self.pem)
+        other_pem, other_der = authority_pair()
+        self.apk('CongoChat.apk', other_der)
+        wrong = self.run_script(self.origin, 'command', '192.0.2.7', '443', CONGO_DIST=self.dist)
+        self.assertEqual(wrong.returncode, 3)
+        self.assertIn('n’est pas le serveur d’origine', wrong.stderr)
+        self.assertIn('./congo certificats', wrong.stderr)
+        self.assertFalse((self.origin / 'code-installation.txt').exists())
+        self.apk('CongoChat.apk', self.der)
+        right = self.run_script(self.origin, 'command', '192.0.2.7', '443', CONGO_DIST=self.dist)
+        self.assertEqual(right.returncode, 0, right.stderr)
+        code = (self.origin / 'code-installation.txt').read_text().strip()
+        self.assertIn(code, right.stdout)
+        self.assertIn('à dicter :  ' + congo_pki.spell(code), right.stdout)
+        self.assertIn('./congo certificats CHEMIN-DU-DOSSIER', right.stdout)
+
+    def test_typed_code_is_read_back_and_explained(self):
+        good = 'ABCDE-FGHJK-MNPQR-STVW2'
+        for typed in (good, 'abcdefghjkmnpqrstvw2', ' ABCDE FGHJK MNPQR STVW2 ', 'ABCDE.FGHJK.MNPQR.STVW2'):
+            self.assertEqual(congo_pki.reading(typed), ('ABCDEFGHJKMNPQRSTVW2', ''))
+        code, blame = congo_pki.reading('ABCDE-FGHJK-MNPQR-STVW')
+        self.assertIn('19 ont été compris : ABCDE-FGHJK-MNPQR-STVW.', blame)
+        # Clavier français sans la touche Majuscule : « é » au lieu de 2. Le caractère était ignoré en silence.
+        code, blame = congo_pki.reading('ABCDE-FGHJK-MNPQR-STVWé')
+        self.assertIn('Caractères ignorés : É.', blame)
+        self.assertIn('touche Majuscule', blame)
+        # Zéro et lettre O ne font pas partie du code.
+        code, blame = congo_pki.reading('ABCDE-FGHJK-MNPQR-STV0O')
+        self.assertIn('vous avez tapé : 0 O.', blame)
+        self.assertIn('aucun n’a été compris', congo_pki.reading('')[1])
+        self.assertEqual(congo_pki.spell('AB2DE5GHJK8NPQR9TVWX'), 'A B deux D E  –  cinq G H J K  –  huit N P Q R  –  neuf T V W X')
 
 
 class NetworkTests(Base):
@@ -301,10 +338,7 @@ class NetworkTests(Base):
 
     def typed(self, pki, *arguments, keyboard=''):
         """./congo certificats, avec ce que la personne tape au clavier."""
-        environment = {key: value for key, value in os.environ.items() if not key.startswith('CONGO_')}
-        environment.update(CONGO_PKI=str(pki), HOME=str(self.base / 'maison'))
-        return subprocess.run([sys.executable, '-B', str(SCRIPT), 'adopt', *arguments], env=environment, input=keyboard,
-                              capture_output=True, text=True, timeout=180)
+        return self.run_script(pki, 'adopt', *arguments, keyboard=keyboard)
 
     def test_installed_machine_adopts_the_certificates_by_typing_only_the_code(self):
         code = congo_pki.pretty(congo_pki.ensure_code())
@@ -314,6 +348,10 @@ class NetworkTests(Base):
         result = self.typed(self.target, self.address, keyboard='AAAAA-AAAAA-AAAAA-AAAAA\n' + code.replace('-', '').lower() + '\n')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Recommencez', result.stderr)
+        # Le refus dit où regarder, et le code compris est affiché pour être comparé à l'écran du serveur d'origine.
+        self.assertIn(f'Le serveur d’origine {self.address} refuse ce code.', result.stderr)
+        self.assertIn('et non sur cette machine', result.stderr)
+        self.assertIn('Code compris : ' + code, result.stdout)
         self.assertIn('Certificats du serveur d’origine installés', result.stdout)
         self.assertIn('./congo stop', result.stdout)
         self.assert_same_certificates()
@@ -324,6 +362,26 @@ class NetworkTests(Base):
         self.assertEqual((again.returncode, 'rien à changer' in again.stdout), (4, True))
         self.assertEqual(len([path for path in self.target.iterdir() if path.name.startswith('ancien-')]), 1)
 
+    def test_installed_machine_adopts_a_copied_folder_without_any_code(self):
+        fill(self.target)
+        own = {name: (self.target / name).read_bytes() for name in NAMES}
+        incomplete = self.base / 'cle-usb' / 'CongoNetPKI'
+        incomplete.mkdir(parents=True)
+        (incomplete / 'congonet-ca.crt').write_bytes((self.origin / 'congonet-ca.crt').read_bytes())
+        refused = self.typed(self.target, str(incomplete))
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn('il y manque congonet-ca.key', refused.stderr)
+        self.assertEqual({name: (self.target / name).read_bytes() for name in NAMES}, own)
+        for name in NAMES:
+            (incomplete / name).write_bytes((self.origin / name).read_bytes())
+        # Le dossier qui contient CongoNetPKI convient aussi (la clé USB elle-même).
+        result = self.typed(self.target, str(incomplete.parent))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_same_certificates()
+        kept = [path for path in self.target.iterdir() if path.name.startswith('ancien-')]
+        self.assertEqual({path.name: path.read_bytes() for path in kept[0].iterdir()}, own)
+        self.assertEqual(self.typed(self.target, str(incomplete)).returncode, 4)
+
     def test_adoption_changes_nothing_without_the_right_code(self):
         congo_pki.ensure_code()
         fill(self.target)
@@ -331,8 +389,17 @@ class NetworkTests(Base):
         refused = self.typed(self.target, self.address, keyboard='AAAAA-AAAAA-AAAAA-AAAAA\n' * 3)
         self.assertEqual(refused.returncode, 2)
         self.assertIn('rois codes refusés', refused.stderr)
+        self.assertIn('./congo certificats CHEMIN-DU-DOSSIER', refused.stderr)
         gave_up = self.typed(self.target, self.address, keyboard='\n')
         self.assertEqual(gave_up.returncode, 1)
+        # Un code mal tapé n'est pas envoyé au serveur : la machine dit elle-même ce qui cloche, et attend le bon.
+        code = congo_pki.pretty(congo_pki.read_code())
+        unreadable = self.typed(self.target, self.address, keyboard=code[:-1] + '\n' + code[:-1] + 'é\n' + code[:-1] + '0\n\n')
+        self.assertEqual(unreadable.returncode, 1)
+        self.assertIn('19 ont été compris', unreadable.stderr)
+        self.assertIn('touche Majuscule', unreadable.stderr)
+        self.assertIn('vous avez tapé : 0.', unreadable.stderr)
+        self.assertNotIn('refuse ce code', unreadable.stderr)
         self.assertEqual({name: (self.target / name).read_bytes() for name in NAMES}, own)
         self.assertEqual([path.name for path in self.target.iterdir() if path.name.startswith('ancien-')], [])
 
