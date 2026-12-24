@@ -7,6 +7,8 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
+import zipfile
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -83,14 +85,45 @@ class CopiedFileTests(Base):
         self.assertEqual(result.returncode, 2)
         self.assertFalse(self.target.exists())
 
-    def test_existing_certificates_are_never_replaced(self):
+    def test_existing_certificates_are_kept_unless_the_origin_is_named(self):
+        # Un fichier scellé qui traîne dans le dossier personnel ne suffit pas à échanger des certificats.
         code = self.export()
+        home = self.base / 'maison'
+        home.mkdir()
+        (home / 'CongoNet-PKI.enc').write_bytes(self.bundle.read_bytes())
         self.target.mkdir(parents=True)
         (self.target / 'congonet-ca.key').write_bytes(b'cle deja la')
-        self.assertEqual(self.run_script(self.target, 'import', '--check', CONGO_PKI_BUNDLE=self.bundle, CONGO_PKI_CODE=code).returncode, 1)
-        self.assertEqual(self.run_script(self.target, 'import', CONGO_PKI_BUNDLE=self.bundle, CONGO_PKI_CODE=code).returncode, 1)
+        self.assertEqual(self.run_script(self.target, 'import', '--check', CONGO_PKI_CODE=code).returncode, 1)
+        self.assertEqual(self.run_script(self.target, 'import', CONGO_PKI_CODE=code).returncode, 1)
         self.assertEqual((self.target / 'congonet-ca.key').read_bytes(), b'cle deja la')
         self.assertEqual(sorted(path.name for path in self.target.iterdir()), ['congonet-ca.key'])
+
+    def test_named_origin_replaces_other_certificates_and_keeps_the_old_ones(self):
+        # Machine installée sans le code : elle a créé ses propres certificats, que les applications refusent.
+        code = self.export()
+        fill(self.target)
+        own = {name: (self.target / name).read_bytes() for name in NAMES}
+        named = dict(CONGO_PKI_BUNDLE=self.bundle)
+        self.assertEqual(self.run_script(self.target, 'import', '--check', **named).returncode, 0)
+        # Mauvais code : rien ne bouge.
+        self.assertEqual(self.run_script(self.target, 'import', CONGO_PKI_CODE='AAAAA-AAAAA-AAAAA-AAAAA', **named).returncode, 2)
+        self.assertEqual({name: (self.target / name).read_bytes() for name in NAMES}, own)
+        self.assertEqual(sorted(path.name for path in self.target.iterdir()), sorted(NAMES))
+        # Bon code : certificats du serveur d'origine en place, les anciens rangés à part, intacts.
+        result = self.run_script(self.target, 'import', CONGO_PKI_CODE=code, **named)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_same_certificates()
+        self.assertIn('./congo restart', result.stdout)
+        kept = [path for path in self.target.iterdir() if path.name.startswith('ancien-')]
+        self.assertEqual(len(kept), 1)
+        self.assertEqual({path.name: path.read_bytes() for path in kept[0].iterdir()}, own)
+        self.assertEqual(kept[0].stat().st_mode & 0o777, 0o700)
+        # Relancer la même commande ne change plus rien.
+        again = self.run_script(self.target, 'import', CONGO_PKI_CODE=code, **named)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertIn('rien à changer', again.stdout)
+        self.assertEqual(len([path for path in self.target.iterdir() if path.name.startswith('ancien-')]), 1)
+        self.assert_same_certificates()
 
     def test_altered_file_is_refused(self):
         code = self.export()
@@ -119,6 +152,73 @@ class CopiedFileTests(Base):
         self.assertIn(f'CONGO_PKI_FROM=192.0.2.7 CONGO_PKI_CODE={code} bash', first.stdout)
         second = self.run_script(self.origin, 'command', '192.0.2.7', '8443')
         self.assertIn(f'CONGO_PKI_FROM=192.0.2.7:8443 CONGO_PKI_CODE={code} bash', second.stdout)
+
+
+def authority_pair():
+    """Une autorité d'essai, en PEM et en DER."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'autorité d’essai')])
+    now = datetime.now(timezone.utc)
+    certificate = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+                   .serial_number(x509.random_serial_number()).not_valid_before(now - timedelta(minutes=5))
+                   .not_valid_after(now + timedelta(days=1)).sign(key, hashes.SHA256()))
+    return certificate.public_bytes(serialization.Encoding.PEM), certificate.public_bytes(serialization.Encoding.DER)
+
+
+class AppsTrustTests(Base):
+    """Un serveur doit savoir si les applications Android qu'il distribue le reconnaîtront."""
+
+    def setUp(self):
+        super().setUp()
+        self.pem, self.der = authority_pair()
+        self.dist = self.base / 'dist'
+        self.dist.mkdir()
+
+    def apk(self, name, authority, entry='res/raw/congonet_ca.crt'):
+        with zipfile.ZipFile(self.dist / name, 'w') as archive:
+            archive.writestr('classes.dex', b'dex')
+            if authority is not None:
+                archive.writestr(entry, authority)
+
+    def test_same_authority_is_recognised_whatever_its_format(self):
+        (self.origin / 'congonet-ca.crt').write_bytes(self.pem)
+        self.apk('CongoChat.apk', self.der)
+        self.apk('CongoSearch.apk', self.pem)
+        with patch.object(congo_pki, 'PKI', self.origin):
+            self.assertEqual(congo_pki.unknown_to_apps(self.dist), [])
+            self.assertEqual(congo_pki.authority(), self.der)
+
+    def test_another_authority_is_reported_for_each_application(self):
+        other_pem, other_der = authority_pair()
+        (self.origin / 'congonet-ca.crt').write_bytes(other_pem)
+        self.apk('CongoChat.apk', self.der)
+        self.apk('CongoSearch.apk', other_der)
+        with patch.object(congo_pki, 'PKI', self.origin):
+            self.assertEqual(congo_pki.unknown_to_apps(self.dist), ['CongoChat.apk'])
+            self.apk('CongoSearch.apk', self.der)
+            self.assertEqual(congo_pki.unknown_to_apps(self.dist), ['CongoChat.apk', 'CongoSearch.apk'])
+
+    def test_nothing_is_claimed_without_certificates_or_applications(self):
+        with patch.object(congo_pki, 'PKI', self.base / 'vide'):
+            self.apk('CongoChat.apk', self.der)
+            self.assertEqual(congo_pki.unknown_to_apps(self.dist), [])  # serveur sans certificats
+        (self.origin / 'congonet-ca.crt').write_bytes(self.pem)
+        (self.dist / 'CongoChat.apk').write_bytes(b'pas une archive')
+        self.apk('CongoSearch.apk', None)
+        with patch.object(congo_pki, 'PKI', self.origin):
+            self.assertEqual(congo_pki.unknown_to_apps(self.dist), [])  # fichiers absents ou illisibles
+            self.assertEqual(congo_pki.unknown_to_apps(self.base / 'absent'), [])
+
+    def test_command_warns_only_on_a_server_the_applications_refuse(self):
+        # Les vraies applications de dist/ face à une autorité d'essai, puis sans certificats.
+        if not (ROOT / 'dist' / 'CongoChat.apk').is_file():
+            self.skipTest('dist/CongoChat.apk absent')
+        (self.origin / 'congonet-ca.crt').write_bytes(self.pem)
+        refused = self.run_script(self.origin, 'apps')
+        self.assertEqual(refused.returncode, 3)
+        self.assertIn('ne reconnaîtront pas ce serveur', refused.stdout)
+        self.assertIn('./congo code', refused.stdout)
+        self.assertEqual(self.run_script(self.base / 'vide', 'apps').returncode, 0)
 
 
 class NetworkTests(Base):
@@ -156,6 +256,22 @@ class NetworkTests(Base):
         result = self.run_script(self.target, 'import', CONGO_PKI_FROM=self.address, CONGO_PKI_CODE=code)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_same_certificates()
+
+    def test_installed_machine_takes_the_certificates_of_the_named_origin(self):
+        code = congo_pki.pretty(congo_pki.ensure_code())
+        fill(self.target)
+        own = {name: (self.target / name).read_bytes() for name in NAMES}
+        self.assertEqual(self.run_script(self.target, 'import', '--check', CONGO_PKI_FROM=self.address).returncode, 0)
+        result = self.run_script(self.target, 'import', CONGO_PKI_FROM=self.address, CONGO_PKI_CODE=code)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_same_certificates()
+        kept = [path for path in self.target.iterdir() if path.name.startswith('ancien-')]
+        self.assertEqual({path.name: path.read_bytes() for path in kept[0].iterdir()}, own)
+        # Le serveur d'origine qui lance sa propre commande ne perd rien.
+        same = self.run_script(self.origin, 'import', CONGO_PKI_FROM=self.address, CONGO_PKI_CODE=code)
+        self.assertEqual(same.returncode, 0, same.stderr)
+        self.assertIn('rien à changer', same.stdout)
+        self.assertEqual([path.name for path in self.origin.iterdir() if path.name.startswith('ancien-')], [])
 
     def test_wrong_code_gets_nothing_from_the_server(self):
         congo_pki.ensure_code()

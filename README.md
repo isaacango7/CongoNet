@@ -39,8 +39,17 @@ Machines sur des réseaux différents : `.venv/bin/python scripts/pki_bundle.py 
 personnel de la nouvelle machine, puis y lancer la même commande.
 
 Sans adresse ni code, l'installation crée une nouvelle autorité : les sites
-fonctionnent dans un navigateur ordinaire une fois ce nouveau certificat
-installé, mais les applications doivent être recompilées avec lui.
+s'ouvrent dans un navigateur ordinaire, mais **CongoChat et CongoSearch
+déclarent le réseau « introuvable »**, parce qu'elles ne reconnaissent pas ce
+serveur. Le serveur le signale lui-même (`./congo start`, `./congo status`,
+`./congo info`, et sur la page d'installation des téléphones).
+
+**Machine déjà installée sans le code.** Taper sur cette machine la commande
+affichée par `./congo code` : elle remplace ses certificats par ceux du serveur
+d'origine, range les anciens dans `~/CongoNetPKI/ancien-DATE` et redémarre les
+services. Les applications déjà installées sur les téléphones fonctionnent
+ensuite sans être réinstallées. Les navigateurs qui avaient accepté l'ancien
+certificat doivent installer le nouveau (`http://ADRESSE-DU-SERVEUR/CongoNet-CA.crt`).
 
 ## Démarrer
 

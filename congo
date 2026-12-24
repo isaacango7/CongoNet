@@ -133,6 +133,12 @@ stop_one() {
   echo "  - $(label_of "$name") arrêté"
 }
 
+# Prévient si les applications Android de dist/ ne reconnaissent pas les certificats de ce serveur.
+apps_warning() {
+  [ -x "$PY" ] && [ -f "$PKI_DIR/congonet-ca.crt" ] || return 0
+  "$PY" -B scripts/pki_bundle.py apps || true
+}
+
 show_info() {
   local ip; ip="$(lan_ip)"
   cat <<TEXT
@@ -173,6 +179,7 @@ case "${1:-}" in
     start_one dns udp "${CONGO_DNS_PORT:-53}" || failed=1
     [ "$failed" = 0 ] || { echo "Un service n'a pas démarré : voir ci-dessus." >&2; exit 1; }
     show_info
+    apps_warning
     ;;
   stop)
     echo "Arrêt de CongoNet"
@@ -186,6 +193,7 @@ case "${1:-}" in
       if pid="$(pid_of "$name")"; then echo "  en marche  $(label_of "$name") (pid $pid)"
       else echo "  arrêté     $(label_of "$name")"; fi
     done
+    apps_warning
     ;;
   logs)
     mkdir -p "$LOGS"
@@ -194,6 +202,7 @@ case "${1:-}" in
   info)
     require_install
     show_info
+    apps_warning
     ;;
   trust)
     # Permet à ce Mac de résoudre *.congo.cd vers lui-même et de faire

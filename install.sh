@@ -64,9 +64,11 @@ install_python() {
 }
 
 # Reprend les certificats du serveur d'origine quand c'est demandé (adresse,
-# code ou fichier CongoNet-PKI.enc copié) et que cette machine n'en a pas
-# encore. Un échec arrête l'installation : créer d'autres certificats à la
-# place rendrait muettes les applications déjà installées.
+# code ou fichier CongoNet-PKI.enc copié). Une machine déjà installée avec ses
+# propres certificats les échange seulement si le serveur d'origine est nommé
+# (commande affichée par « ./congo code ») ; les siens sont rangés à part.
+# Un échec arrête l'installation : créer d'autres certificats à la place
+# rendrait muettes les applications déjà installées.
 import_pki() {
   .venv/bin/python scripts/pki_bundle.py import --check || return 0
   local code="${CONGO_PKI_CODE:-}" tries=0 status
@@ -127,10 +129,26 @@ echo "Installées dans $TARGET/.venv"
 
 # 4. Certificats et clé de connexion (jamais écrasés s'ils existent).
 step "Certificats"
+PKI_DIR="${CONGO_PKI:-$HOME/CongoNetPKI}"
+authority_mark() { cksum "$PKI_DIR/congonet-ca.crt" 2>/dev/null || echo aucune; }
+authority_before="$(authority_mark)"
 import_pki
 .venv/bin/python scripts/setup_pki.py
 
 chmod +x congo scripts/*.sh 2>/dev/null || true
+
+# Certificats remplacés sur une machine dont les services tournent : ils doivent
+# redémarrer pour présenter les nouveaux.
+if [ "$authority_before" != aucune ] && [ "$authority_before" != "$(authority_mark)" ]; then
+  # État lu en entier avant d'être examiné : un « grep -q » en fin de tube couperait ./congo status.
+  services="$(./congo status 2>/dev/null || true)"
+  case "$services" in
+    *"en marche"*)
+      step "Redémarrage des services avec les nouveaux certificats"
+      ./congo restart </dev/null || echo "Redémarrage à faire à la main : cd \"$TARGET\" && ./congo restart" >&2
+      ;;
+  esac
+fi
 
 cat <<TEXT
 
@@ -142,3 +160,7 @@ Arrêter :       ./congo stop
 Réglages :      ./congo info
 
 TEXT
+
+# Certificats créés ici, différents de ceux que les applications Android
+# embarquent : le dire tout de suite, avec la marche à suivre.
+.venv/bin/python scripts/pki_bundle.py apps || true

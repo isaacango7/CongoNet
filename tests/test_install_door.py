@@ -1,7 +1,9 @@
 import http.client
 import threading
 import unittest
+from unittest.mock import patch
 
+import congo_pki
 import congo_web as web
 
 
@@ -36,14 +38,26 @@ class InstallDoorTests(unittest.TestCase):
     def test_only_the_applications_and_the_public_certificate_are_served(self):
         for path, (name, kind) in web.INSTALL_FILES.items():
             status, headers, body = self.get(path)
-            if not (web.ROOT / name).is_file():
+            # Le certificat servi est celui de ce serveur, pas la copie publiée avec le code.
+            expected = congo_pki.authority() if path == '/CongoNet-CA.crt' else None
+            if expected is None and not (web.ROOT / name).is_file():
                 self.assertEqual(status, 404)
                 continue
-            self.assertEqual((status, headers['Content-Type'], body), (200, kind, (web.ROOT / name).read_bytes()))
+            self.assertEqual((status, headers['Content-Type'], body), (200, kind, expected or (web.ROOT / name).read_bytes()))
             self.assertIn('attachment', headers['Content-Disposition'])
             self.assertEqual(self.get(path, method='HEAD')[2], b'')
         for path in ('/data/registry.db', '/congo_config.py', '/dist/CongoChat.apk', '/api/health', '/../README.md', '//CongoChat.apk/..'):
             self.assertEqual(self.get(path)[0], 404, path)
+
+    def test_page_warns_when_the_applications_will_refuse_this_server(self):
+        with patch.object(congo_pki, 'unknown_to_apps', return_value=[]):
+            self.assertNotIn('ne reconnaîtront pas ce serveur', self.get('/')[2].decode())
+        with patch.object(congo_pki, 'unknown_to_apps', return_value=['CongoChat.apk', 'CongoSearch.apk']):
+            page = self.get('/')[2].decode()
+        self.assertIn('ne reconnaîtront pas ce serveur', page)
+        self.assertIn('./congo info', page)
+        with patch.object(congo_pki, 'authority', return_value=b'autorite de ce serveur'):
+            self.assertEqual(self.get('/CongoNet-CA.crt')[2], b'autorite de ce serveur')
 
     def test_congonet_names_are_sent_to_https(self):
         for host, path in (('congo.cd', '/search?q=kin'), ('congochat.congo.cd:80', '/'), ('CONGONET.CD', '/reseau')):

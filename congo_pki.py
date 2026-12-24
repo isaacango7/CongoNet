@@ -20,9 +20,12 @@ from pathlib import Path
 import re
 import secrets
 import ssl
+import zipfile
 import zlib
 
+from cryptography import x509
 from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
@@ -36,6 +39,8 @@ SALT_SIZE, NONCE_SIZE = 16, 12
 ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ23456789'
 CODE_LENGTH = 20  # 30^20, soit environ 98 bits
 PRIVATE = {'congonet-ca.key', 'congo-platform.key', 'congo-oidc-signing.pem'}
+# Applications Android distribuées par le serveur : chacune embarque l'autorité à laquelle elle fait confiance.
+APPS = ('CongoChat.apk', 'CongoSearch.apk')
 
 
 class WrongCode(Exception):
@@ -190,6 +195,62 @@ def find_bundle():
 
 def has_certificates():
     return any(path.exists() for path in paths().values())
+
+
+def certificate_der(data):
+    """Un certificat au format DER, qu'il arrive en PEM ou en DER (tel quel s'il est illisible)."""
+    try:
+        loaded = x509.load_pem_x509_certificate(data) if b'-----BEGIN' in data else x509.load_der_x509_certificate(data)
+        return loaded.public_bytes(serialization.Encoding.DER)
+    except ValueError:
+        return data.strip()
+
+
+def authority():
+    """L'autorité de certification de ce serveur (DER), ou None s'il n'en a pas."""
+    try:
+        return certificate_der(paths()['congonet-ca.crt'].read_bytes())
+    except OSError:
+        return None
+
+
+def app_authority(apk):
+    """L'autorité embarquée dans une application Android (res/raw/congonet_ca), ou None."""
+    try:
+        with zipfile.ZipFile(apk) as archive:
+            for name in archive.namelist():
+                if name.startswith('res/raw/congonet_ca'):
+                    return certificate_der(archive.read(name))
+    except (OSError, zipfile.BadZipFile):
+        pass
+    return None
+
+
+def unknown_to_apps(folder=None):
+    """Applications de dist/ qui ne reconnaîtront pas ce serveur : l'autorité qu'elles embarquent
+    n'est pas la sienne. Elles le déclareraient « introuvable » alors que les sites s'ouvrent
+    dans un navigateur."""
+    mine = authority()
+    if mine is None:
+        return []
+    folder = Path(folder) if folder else Path(__file__).resolve().parent / 'dist'
+    return [name for name in APPS if app_authority(folder / name) not in (None, mine)]
+
+
+def same_authority(files):
+    """Vrai si les certificats reçus viennent de la même autorité que ceux de cette machine."""
+    mine = authority()
+    return mine is not None and mine == certificate_der(files['congonet-ca.crt'])
+
+
+def set_aside():
+    """Range les certificats de cette machine dans un sous-dossier daté : rien n'est détruit."""
+    folder = PKI / datetime.now().strftime('ancien-%Y-%m-%d-%H%M%S')
+    folder.mkdir(parents=True, mode=0o700)
+    for name, path in paths().items():
+        if path.exists():
+            os.replace(path, folder / name)
+    return folder
 
 
 def install(files):

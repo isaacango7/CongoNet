@@ -120,9 +120,9 @@ def main():
         print('')
         print('ATTENTION : cette autorité est nouvelle. Les applications déjà compilées')
         print('(CongoChat, CongoSearch) font confiance à l’autorité du serveur d’origine.')
-        print('Pour reprendre ses certificats : sur le serveur d’origine, « ./congo code »')
-        print('affiche la commande d’installation avec son code. Ici, renommer d’abord')
-        print(f'le dossier {PKI}, puis lancer cette commande.')
+        print('Sans ces certificats, elles déclareront ce serveur « introuvable ».')
+        print('Pour les reprendre : sur le serveur d’origine, « ./congo code » affiche la')
+        print('commande à taper ici. Elle remplace les certificats créés à l’instant.')
 
 
 if __name__ == '__main__':

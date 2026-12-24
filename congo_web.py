@@ -79,6 +79,7 @@ h2{margin:0 0 4px;font-size:21px}article p{margin:0 0 16px;color:#B6C6DA}
 .get:focus-visible{outline:3px solid #fff;outline-offset:3px}small{display:block;margin-top:10px;color:#8FA3BC;text-align:center}
 h3{margin:26px 0 0;font-size:18px}ol{margin:6px 0 0;padding-left:22px;color:#C9D6E6}li{margin-bottom:8px}
 .more{color:#8FA3BC;font-size:15px;margin-top:26px}.more a{color:#9CC4FF}
+.warn{background:#3A2A08;border:2px solid #FFC928;color:#FFE9A8}.warn h2{color:#FFC928}.warn p{color:#FFE9A8;margin:0}.warn code{font-size:15px}
 </style></head><body><header><div><h1>Installer CongoNet sur ce téléphone</h1>
 <p>Deux applications, aucun réglage : une fois installées, elles trouvent le réseau toutes seules dès que le téléphone est sur ce Wi-Fi.</p></div></header><main>"""
 INSTALL_FOOT = """<h3>Comment faire</h3><ol>
@@ -89,8 +90,14 @@ INSTALL_FOOT = """<h3>Comment faire</h3><ol>
 </main></body></html>"""
 
 
+INSTALL_WARNING = """<article class="warn"><h2>Ces applications ne reconnaîtront pas ce serveur</h2>
+<p>Elles afficheront « réseau CongoNet introuvable » : elles ne font confiance qu’aux certificats du serveur d’origine, et ce serveur a créé les siens.
+La personne qui gère ce serveur y tape <code>./congo info</code> pour voir comment les reprendre.</p></article>"""
+
+
 def install_page():
-    cards = []
+    import congo_pki
+    cards = [INSTALL_WARNING] if congo_pki.unknown_to_apps(ROOT / "dist") else []
     for name, text in INSTALL_APPS:
         apk = ROOT / "dist" / (name + ".apk")
         if not apk.is_file():
@@ -118,10 +125,17 @@ class InstallHandler(BaseHTTPRequestHandler):
         if path in INSTALL_FILES:
             name, kind = INSTALL_FILES[path]
             target = ROOT / name
-            if not target.is_file():
-                self.send_error(404)
-                return
-            body, headers = target.read_bytes(), {"Content-Disposition": 'attachment; filename="%s"' % path[1:]}
+            body = None
+            if path == "/CongoNet-CA.crt":
+                # Toujours l'autorité de CE serveur, pas la copie publiée avec le code.
+                import congo_pki
+                body = congo_pki.authority()
+            if body is None:
+                if not target.is_file():
+                    self.send_error(404)
+                    return
+                body = target.read_bytes()
+            headers = {"Content-Disposition": 'attachment; filename="%s"' % path[1:]}
         elif path == "/":
             body, kind, headers = install_page(), "text/html; charset=utf-8", {}
         else:
