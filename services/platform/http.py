@@ -7,15 +7,15 @@ from urllib.parse import parse_qs, urlsplit, urlencode
 from . import store as s
 from . import gateway
 
-CLIENTS = {'console.wanet.com': 'Wanet Console', 'mytube.wanet.com': 'MyTube', 'congochat.wanet.com': 'CongoChat'}
-HOSTS = {'compte.wanet.com'} | set(CLIENTS)
-COOKIE = '__Host-wanet-device'
-SSO_COOKIE = '__Host-wanet-sso'
+CLIENTS = {'console.congo.cd': 'CongoNet Console', 'mytube.congo.cd': 'MyTube', 'congochat.congo.cd': 'CongoChat'}
+HOSTS = {'compte.congo.cd'} | set(CLIENTS)
+COOKIE = '__Host-congo-device'
+SSO_COOKIE = '__Host-congo-sso'
 ASSETS = s.ROOT / 'services/platform'
 
 
 def origin(host):
-    port = int(s.os.environ.get('WANET_WEB_PORT', '443'))
+    port = int(s.os.environ.get('CONGO_WEB_PORT', '443'))
     return 'https://' + host + (f':{port}' if port != 443 else '')
 
 
@@ -96,7 +96,7 @@ def callback(handler, query, browser_cookies, dev):
 
 def handle(handler):
     host = handler.headers.get('Host', '').split(':')[0].lower()
-    if host == 'auth.wanet.com':
+    if host == 'auth.congo.cd':
         from . import oidc
         return oidc.handle(handler)
     if host not in HOSTS:
@@ -112,20 +112,20 @@ def handle(handler):
             respond(handler, 'User-agent: *\nDisallow: /api/\nDisallow: /authorize\nDisallow: /callback\nDisallow: /login\n', content_type='text/plain')
             return True
         if handler.command == 'GET' and path in ('/','/authorize'):
-            if path == '/authorize' and host != 'compte.wanet.com':
+            if path == '/authorize' and host != 'compte.congo.cd':
                 raise s.Problem('Page introuvable.', 404)
             page=(ASSETS / 'index.html').read_text()
-            if host=='console.wanet.com':
-                page=page.replace('Wanet · Compte et Console','Wanet Console — Publier sur Wanet')
-                page=page.replace('Wanet Compte et Wanet Console : votre identité et vos projets sur le réseau local.','Wanet Console : créer, vérifier et publier un projet sur le réseau local.')
+            if host=='console.congo.cd':
+                page=page.replace('CongoNet · Compte et Console','CongoNet Console — Publier sur CongoNet')
+                page=page.replace('Compte Congolais et CongoNet Console : votre identité et vos projets sur le réseau local.','CongoNet Console : créer, vérifier et publier un projet sur le réseau local.')
             else:
-                page=page.replace('Wanet · Compte et Console','Wanet Compte — Votre adresse @wanet.com')
-                page=page.replace('Wanet Compte et Wanet Console : votre identité et vos projets sur le réseau local.','Créer votre adresse @wanet.com et gérer vos comptes et vos sessions.')
+                page=page.replace('CongoNet · Compte et Console','Compte Congolais — Votre adresse @congo.cd')
+                page=page.replace('Compte Congolais et CongoNet Console : votre identité et vos projets sur le réseau local.','Créer votre adresse @congo.cd et gérer vos comptes et vos sessions.')
             respond(handler,page, content_type='text/html; charset=utf-8')
             return True
         if handler.command == 'GET' and path == '/login' and host in CLIENTS:
             verifier = s.uid()
-            location = origin('compte.wanet.com') + '/authorize?' + urlencode({'state':s.digest(verifier + ':state'), 'challenge':s.digest(verifier), 'audience':host})
+            location = origin('compte.congo.cd') + '/authorize?' + urlencode({'state':s.digest(verifier + ':state'), 'challenge':s.digest(verifier), 'audience':host})
             respond(handler, '', 303, set_cookies=[cookie(verifier, SSO_COOKIE, 300)], location=location)
             return True
         browser_cookies = cookies(handler)
@@ -140,12 +140,12 @@ def handle(handler):
             respond(handler, s.bootstrap(dev), set_cookies=[cookie(new_token)] if new_token else [])
             return True
         if handler.command == 'GET' and path == '/api/health':
-            respond(handler, {'status':'ok', 'service': 'Wanet Account' if host.startswith('compte.') else 'Wanet Console'})
+            respond(handler, {'status':'ok', 'service': 'CongoNet Account' if host.startswith('compte.') else 'CongoNet Console'})
             return True
         if handler.command == 'POST':
             data = read_json(handler, dev, host)
             s.limit('writes:' + dev['id'], 150)
-            if host == 'compte.wanet.com' and path in ('/api/account/register','/api/account/login'):
+            if host == 'compte.congo.cd' and path in ('/api/account/register','/api/account/login'):
                 s.limit('authentication:' + handler.client_address[0], 40)
                 action = s.register if path.endswith('register') else s.login
                 token = action(dev, data, handler.headers.get('User-Agent', 'Navigateur'))
@@ -158,23 +158,23 @@ def handle(handler):
         session = s.current(dev)
         user_id = session['user_id']
         if handler.command == 'GET':
-            if path == '/api/account/sessions' and host == 'compte.wanet.com':
+            if path == '/api/account/sessions' and host == 'compte.congo.cd':
                 with s.db() as connection:
                     rows = connection.execute('''SELECT s.id,s.label,s.created_at,s.last_seen,s.expires_at,s.revoked_at,d.host
                         FROM sessions s JOIN devices d ON d.id=s.device_id WHERE s.user_id=? ORDER BY s.created_at DESC LIMIT 100''', (user_id,)).fetchall()
                     result = [dict(row, current=row['id']==session['id'], active=bool(s.valid_session(connection,row['id']))) for row in rows]
                 respond(handler, {'sessions':result})
-            elif path == '/api/account/events' and host == 'compte.wanet.com':
+            elif path == '/api/account/events' and host == 'compte.congo.cd':
                 with s.db() as connection:
                     result = [dict(row) for row in connection.execute('SELECT event,created_at FROM audit_events WHERE user_id=? AND project_id IS NULL ORDER BY id DESC LIMIT 100', (user_id,))]
                 respond(handler, {'events':result})
-            elif host == 'console.wanet.com' and path == '/api/projects':
+            elif host == 'console.congo.cd' and path == '/api/projects':
                 respond(handler, {'projects':s.list_projects(user_id)})
-            elif host == 'console.wanet.com' and path == '/api/organizations':
+            elif host == 'console.congo.cd' and path == '/api/organizations':
                 respond(handler, {'organizations':s.organizations(user_id)})
-            elif host == 'console.wanet.com' and path == '/api/domains/available':
+            elif host == 'console.congo.cd' and path == '/api/domains/available':
                 respond(handler, s.available(query.get('name',[''])[0]))
-            elif host == 'console.wanet.com' and path == '/api/events':
+            elif host == 'console.congo.cd' and path == '/api/events':
                 with s.db() as connection:
                     project_id = query.get('project_id', [''])[0]
                     s.project_for(connection, user_id, project_id)
@@ -183,18 +183,18 @@ def handle(handler):
             else:
                 raise s.Problem('Ressource introuvable.', 404)
         elif handler.command == 'POST':
-            if path in ('/api/account/switch','/api/account/logout') or (host == 'compte.wanet.com' and path in ('/api/account/revoke','/api/account/logout-all','/api/account/profile')):
+            if path in ('/api/account/switch','/api/account/logout') or (host == 'compte.congo.cd' and path in ('/api/account/revoke','/api/account/logout-all','/api/account/profile')):
                 token = s.account_action(dev, session, path.rsplit('/',1)[1], data)
                 respond(handler, {'ok':True}, set_cookies=[cookie(token)] if token else [])
-            elif host == 'compte.wanet.com' and path == '/api/account/password':
+            elif host == 'compte.congo.cd' and path == '/api/account/password':
                 s.limit('password:' + user_id, 10)
                 s.change_password(session, data)
                 respond(handler, {'ok':True})
-            elif host == 'compte.wanet.com' and path == '/api/account/authorize':
+            elif host == 'compte.congo.cd' and path == '/api/account/authorize':
                 state, challenge = data.get('state',''), data.get('challenge','')
                 if not isinstance(state, str) or not isinstance(challenge,str) or not re.fullmatch('[0-9a-f]{64}',state) or not re.fullmatch('[0-9a-f]{64}',challenge):
                     raise s.Problem('Demande de connexion invalide.')
-                audience = data.get('audience', 'console.wanet.com')
+                audience = data.get('audience', 'console.congo.cd')
                 if not isinstance(audience, str) or audience not in CLIENTS:
                     raise s.Problem('Application non autorisée.', 403)
                 code = s.uid()
@@ -203,12 +203,12 @@ def handle(handler):
                     connection.execute('INSERT INTO auth_codes VALUES (?,?,?,?,?)', (s.digest(code), session['id'], audience, challenge, s.now()+60))
                 redirect = origin(audience) + '/callback'
                 respond(handler, {'redirect':redirect + '?' + urlencode({'code':code,'state':state})})
-            elif host == 'console.wanet.com' and path == '/api/projects':
+            elif host == 'console.congo.cd' and path == '/api/projects':
                 respond(handler, {'project_id':s.create_project(user_id,data)}, 201)
-            elif host == 'console.wanet.com' and path == '/api/organizations':
+            elif host == 'console.congo.cd' and path == '/api/organizations':
                 s.organization_action(user_id,data)
                 respond(handler, {'ok':True})
-            elif host == 'console.wanet.com' and re.fullmatch(r'/api/projects/[A-Za-z0-9_-]+/(update|reserve|check|publish|unpublish)',path):
+            elif host == 'console.congo.cd' and re.fullmatch(r'/api/projects/[A-Za-z0-9_-]+/(update|reserve|check|publish|unpublish)',path):
                 project_id, action = path.split('/')[3:5]
                 result = {'ok':True}
                 if action == 'update':

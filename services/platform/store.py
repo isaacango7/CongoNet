@@ -13,8 +13,8 @@ import threading
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError, InvalidHashError
-import wanet_registry as registry
-from wanet_config import index_path
+import congo_registry as registry
+from congo_config import index_path
 
 ROOT = Path(__file__).resolve().parents[2]
 HASHER = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
@@ -22,7 +22,7 @@ HASH_SLOTS = threading.BoundedSemaphore(2)
 DUMMY_HASH = HASHER.hash(secrets.token_urlsafe(32))
 SESSION_SECONDS = 7 * 86400
 IDLE_SECONDS = 86400
-RESERVED = set('wanet www auth compte console docs api time search registry admin status downloads packages apps hosting mail chat video files news mytube wikipedia wiki congochat voix ai'.split())
+RESERVED = set('congo www auth compte console docs api time search registry admin status downloads packages apps hosting mail chat video files news mytube wikipedia wiki congochat voix ai'.split())
 
 
 class Problem(Exception):
@@ -64,7 +64,7 @@ def db(write=False):
 def backup(destination=None):
     folder = Path(destination or Path(registry.DATABASE).parent / 'backups')
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    target = folder / f'wanet-{time.time_ns()}.db'
+    target = folder / f'congo-{time.time_ns()}.db'
     fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     os.close(fd)
     with closing(sqlite3.connect(registry.DATABASE)) as source, closing(sqlite3.connect(target)) as out:
@@ -104,17 +104,17 @@ def initialize():
         connection.execute('PRAGMA journal_mode=WAL')
     os.chmod(registry.DATABASE, 0o600)
     with db(True) as connection:
-        for domain, name in [('compte.wanet.com', 'Wanet Account'), ('auth.wanet.com', 'Wanet Identity'), ('console.wanet.com', 'Wanet Console'), ('mytube.wanet.com', 'MyTube'), ('congochat.wanet.com', 'CongoChat')]:
+        for domain, name in [('compte.congo.cd', 'Compte Congolais'), ('auth.congo.cd', 'CongoNet Identity'), ('console.congo.cd', 'CongoNet Console'), ('mytube.congo.cd', 'MyTube'), ('congochat.congo.cd', 'CongoChat')]:
             connection.execute('''INSERT OR IGNORE INTO services
                 (domain,name,type,category,scheme,host,port,status,indexable,system,owner_type,created_at,updated_at)
                 VALUES (?,?,'system','Infrastructure','https','127.0.0.1',443,'active',0,1,'system',?,?)''',
                 (domain, name, registry.now_iso(), registry.now_iso()))
-        connection.execute("UPDATE services SET indexable=1,category='Vidéo',description='MyTube : vidéos, chaînes et créateurs du réseau Wanet.' WHERE domain='mytube.wanet.com' AND system=1")
-        connection.execute("UPDATE services SET indexable=1,category='Compte',description='Wanet Compte : identité et sessions du réseau.' WHERE domain='compte.wanet.com' AND system=1")
-        connection.execute("UPDATE services SET indexable=1,category='Développeurs',description='Wanet Console : projets et publication du réseau.' WHERE domain='console.wanet.com' AND system=1")
-        connection.execute("UPDATE services SET indexable=1,category='Communication',description='CongoChat : messagerie privée CongoNet pour les discussions individuelles et de groupe, le partage de médias et les appels audio et vidéo via votre compte Wanet, même sans Internet extérieur.' WHERE domain='congochat.wanet.com' AND system=1")
-        connection.execute("UPDATE services SET name='MyTube (ancienne adresse)',indexable=0 WHERE domain='video.wanet.com' AND system=1")
-        connection.execute("UPDATE services SET indexable=0 WHERE domain='registry.wanet.com' AND system=1")
+        connection.execute("UPDATE services SET indexable=1,category='Vidéo',description='MyTube : vidéos, chaînes et créateurs du réseau CongoNet.' WHERE domain='mytube.congo.cd' AND system=1")
+        connection.execute("UPDATE services SET indexable=1,category='Compte',description='Compte Congolais : identité et sessions du réseau.' WHERE domain='compte.congo.cd' AND system=1")
+        connection.execute("UPDATE services SET indexable=1,category='Développeurs',description='CongoNet Console : projets et publication du réseau.' WHERE domain='console.congo.cd' AND system=1")
+        connection.execute("UPDATE services SET indexable=1,category='Communication',description='CongoChat : messagerie privée CongoNet pour les discussions individuelles et de groupe, le partage de médias et les appels audio et vidéo via votre compte congolais, même sans Internet extérieur.' WHERE domain='congochat.congo.cd' AND system=1")
+        connection.execute("UPDATE services SET name='MyTube (ancienne adresse)',indexable=0 WHERE domain='video.congo.cd' AND system=1")
+        connection.execute("UPDATE services SET indexable=0 WHERE domain='registry.congo.cd' AND system=1")
 
 
 def audit(connection, user_id, event, project_id=None, detail=''):
@@ -207,16 +207,14 @@ def current(dev, required=True):
 
 def public_user(session):
     result = {key: session[key] for key in ('user_id', 'username', 'first_name', 'last_name', 'language')}
-    result['email'] = session['username'] + '@wanet.com'
+    result['email'] = session['username'] + '@congo.cd'
     return result
 
 
 def account_name(value):
-    """Accept the Wanet address while preserving existing local-part rows."""
+    """Accept the CongoNet address while preserving existing local-part rows."""
     value = value.strip().lower()
-    if value.endswith('@wanet.com'):
-        value = value[:-10]
-    return value
+    return value.removesuffix('@congo.cd')
 
 
 def add_session(connection, dev, user_id, label, parent_id=None):
@@ -257,7 +255,7 @@ def register(dev, data, label):
 def login(dev, data, label):
     username = account_name(text(data, 'username', 1, 42))
     if not re.fullmatch(r'[a-z][a-z0-9_.-]{2,31}', username):
-        raise Problem('Adresse Wanet invalide.', 401)
+        raise Problem('Adresse congo.cd invalide.', 401)
     limit('login-user:' + username, 15)
     with db() as connection:
         user = connection.execute('SELECT * FROM users WHERE username=?', (username,)).fetchone()
@@ -350,12 +348,12 @@ def project_for(connection, user_id, project_id, write=False, owner=False):
 def domain_name(value):
     if not isinstance(value, str):
         raise Problem('Nom de domaine invalide.')
-    label = value.lower().strip().removesuffix('.wanet.com')
+    label = value.lower().strip().removesuffix('.congo.cd')
     if not re.fullmatch(r'[a-z][a-z0-9-]{1,61}[a-z0-9]', label):
         raise Problem('Domaine : 3 à 63 lettres, chiffres ou tirets ; commencer par une lettre.')
     if label in RESERVED:
-        raise Problem('Ce nom est réservé à l’infrastructure Wanet.', 409)
-    return label + '.wanet.com'
+        raise Problem('Ce nom est réservé à l’infrastructure CongoNet.', 409)
+    return label + '.congo.cd'
 
 
 def available(value):
@@ -462,7 +460,7 @@ def organization_action(user_id, data):
             raise Problem('Droits d’administration requis.', 403)
         target = connection.execute('SELECT id FROM users WHERE username=?', (account_name(text(data, 'username', 3, 42)),)).fetchone()
         if not target:
-            raise Problem('Ce compte Wanet n’existe pas.', 404)
+            raise Problem('Ce compte congolais n’existe pas.', 404)
         old = connection.execute('SELECT role FROM memberships WHERE organization_id=? AND user_id=?', (org_id, target['id'])).fetchone()
         new_role = data.get('role')
         if new_role not in ('admin','developer','viewer','remove'):

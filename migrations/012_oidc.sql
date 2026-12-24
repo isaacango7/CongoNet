@@ -29,8 +29,8 @@ CREATE TABLE IF NOT EXISTS oidc_consents (
  scopes TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(user_id,client_id)
 );
 INSERT OR IGNORE INTO oidc_clients VALUES
- ('wanet-search.android','Wanet Search Android','["wanetsearch://oauth/callback"]','["openid","profile","email","offline_access"]',strftime('%s','now')),
- ('wanet-search.ios','Wanet Search iOS','["wanetsearch://oauth/callback"]','["openid","profile","email","offline_access"]',strftime('%s','now')),
- ('wanet-search.desktop','Wanet Search Desktop','["wanetsearch://oauth/callback"]','["openid","profile","email","offline_access"]',strftime('%s','now')),
- ('freechat.web','FreeChat','["https://freechat.wanet.com/oauth/callback"]','["openid","profile","email"]',strftime('%s','now'));
+ ('congosearch.android','CongoSearch Android','["congosearch://oauth/callback"]','["openid","profile","email","offline_access"]',strftime('%s','now')),
+ ('congosearch.ios','CongoSearch iOS','["congosearch://oauth/callback"]','["openid","profile","email","offline_access"]',strftime('%s','now')),
+ ('congosearch.desktop','CongoSearch Desktop','["congosearch://oauth/callback"]','["openid","profile","email","offline_access"]',strftime('%s','now')),
+ ('freechat.web','FreeChat','["https://congochat.congo.cd/oauth/callback"]','["openid","profile","email"]',strftime('%s','now'));
 INSERT OR IGNORE INTO platform_migrations VALUES (12, CAST(strftime('%s','now') AS INTEGER));

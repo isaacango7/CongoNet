@@ -12,23 +12,23 @@ from unittest.mock import patch
 from urllib.parse import urlsplit,parse_qs
 import imageio_ffmpeg
 from test_accounts_console import Browser
-import wanet_web as web
-import wanet_registry as registry
+import congo_web as web
+import congo_registry as registry
 from services.platform import store as s,http as auth
 from services.mytube import store as t,worker
 
-HOST='mytube.wanet.com'
+HOST='mytube.congo.cd'
 
 
 class MyTubeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.previous_db=registry.DATABASE;cls.old_port=os.environ.get('WANET_WEB_PORT')
+        cls.previous_db=registry.DATABASE;cls.old_port=os.environ.get('CONGO_WEB_PORT')
         cls.temp=tempfile.TemporaryDirectory();registry.DATABASE=Path(cls.temp.name)/'registry.db';s.initialize()
         cls.server=ThreadingHTTPServer(('127.0.0.1',0),web.Handler)
-        context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);context.load_cert_chain(web.PKI/'wanet-platform.crt',web.PKI/'wanet-platform.key')
+        context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);context.load_cert_chain(web.PKI/'congo-platform.crt',web.PKI/'congo-platform.key')
         cls.server.socket=context.wrap_socket(cls.server.socket,server_side=True)
-        threading.Thread(target=cls.server.serve_forever,daemon=True).start();os.environ['WANET_WEB_PORT']=str(cls.server.server_port)
+        threading.Thread(target=cls.server.serve_forever,daemon=True).start();os.environ['CONGO_WEB_PORT']=str(cls.server.server_port)
         sample=Path(cls.temp.name)/'sample.mp4'
         subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-hide_banner','-loglevel','error','-f','lavfi','-i','testsrc2=size=320x180:rate=15','-f','lavfi','-i','sine=frequency=440','-t','2','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-y',str(sample)],check=True)
         cls.sample=sample.read_bytes()
@@ -39,8 +39,8 @@ class MyTubeTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.server.shutdown();cls.server.server_close();registry.DATABASE=cls.previous_db
-        if cls.old_port is None:os.environ.pop('WANET_WEB_PORT',None)
-        else:os.environ['WANET_WEB_PORT']=cls.old_port
+        if cls.old_port is None:os.environ.pop('CONGO_WEB_PORT',None)
+        else:os.environ['CONGO_WEB_PORT']=cls.old_port
         cls.temp.cleanup()
 
     def setUp(self):
@@ -55,7 +55,7 @@ class MyTubeTests(unittest.TestCase):
         status,_,headers=browser.request(HOST,'/login');self.assertEqual(status,303)
         params={k:v[0] for k,v in parse_qs(urlsplit(headers['Location']).query).items()}
         self.assertEqual(params['audience'],HOST);browser.bootstrap()
-        status,result,_=browser.request('compte.wanet.com','/api/account/authorize',params);self.assertEqual(status,200,result)
+        status,result,_=browser.request('compte.congo.cd','/api/account/authorize',params);self.assertEqual(status,200,result)
         callback=urlsplit(result['redirect']);status,_,_=browser.request(HOST,callback.path+'?'+callback.query)
         self.assertEqual(status,303);browser.bootstrap(HOST)
 
@@ -127,7 +127,7 @@ class MyTubeTests(unittest.TestCase):
         video=self.create();other=self.outsider()
         self.assertEqual(self.chunk(other,video['id'],self.sample)[0],404)
         self.assertEqual(other.request(HOST,f"/api/studio/videos/{video['id']}/delete",{})[0],404)
-        self.assertEqual(self.chunk(self.browser,video['id'],self.sample,origin=auth.origin('evil.wanet.com'))[0],403)
+        self.assertEqual(self.chunk(self.browser,video['id'],self.sample,origin=auth.origin('evil.congo.cd'))[0],403)
         self.assertEqual(self.browser.request(HOST,'/api/channel',dict(name='Forged',handle=self.name,description=''),csrf='invalid')[0],403)
         self.assertFalse(t.video_path(video['id'],'.part').exists())
 
@@ -172,25 +172,25 @@ class MyTubeTests(unittest.TestCase):
 
     def test_sso_revocation(self):
         self.assertEqual(self.browser.request(HOST,'/api/studio')[0],200)
-        self.browser.request('compte.wanet.com','/api/account/logout',{})
+        self.browser.request('compte.congo.cd','/api/account/logout',{})
         self.assertEqual(self.browser.request(HOST,'/api/studio')[0],401)
 
     def test_alias_and_assets(self):
-        self.assertEqual(self.browser.request('video.wanet.com','/')[0],308)
+        self.assertEqual(self.browser.request('video.congo.cd','/')[0],308)
         for path in ('/','/app.js','/app.css','/favicon.svg','/api/health','/robots.txt','/sitemap.xml','/studio','/upload','/shorts'):
             self.assertEqual(self.browser.request(HOST,path)[0],200,path)
-        self.assertIn('console.wanet.com',web.search_page('console'))
-        self.assertIn('mytube.wanet.com/studio',web.search_page('studio'))
-        self.assertNotIn('registry.wanet.com',web.search_page('registry'))
+        self.assertIn('console.congo.cd',web.search_page('console'))
+        self.assertIn('mytube.congo.cd/studio',web.search_page('studio'))
+        self.assertNotIn('registry.congo.cd',web.search_page('registry'))
         for path in ('/','/ecosysteme.html','/fonctionnement.html','/developpeurs.html'):
-            self.assertEqual(self.browser.request('congonet.com',path)[0],200,path)
+            self.assertEqual(self.browser.request('congonet.cd',path)[0],200,path)
 
     def test_channel_playlists_shorts_and_custom_images(self):
         video=self.ready('private');identifier=video['id']
         owner_feed=self.browser.request(HOST,'/api/feed?channel='+self.channel['id'])[1]['videos']
         self.assertIn(identifier,[item['id'] for item in owner_feed])
         self.assertNotIn(identifier,[item['id'] for item in t.listing(channel_id=self.channel['id'])['videos']])
-        playlist=self.browser.request(HOST,'/api/playlists',{'title':'Cours Wanet','description':'Leçons locales'})
+        playlist=self.browser.request(HOST,'/api/playlists',{'title':'Cours CongoNet','description':'Leçons locales'})
         self.assertEqual(playlist[0],201,playlist)
         playlist_id=playlist[1]['id']
         self.assertEqual(self.browser.request(HOST,f'/api/playlists/{playlist_id}/items/{identifier}',{'active':True})[0],200)
@@ -200,7 +200,7 @@ class MyTubeTests(unittest.TestCase):
             self.assertEqual(status,200,(kind,body))
         self.assertEqual(self.browser.request(HOST,'/thumb/'+identifier)[0],200)
         self.assertEqual(self.browser.request(HOST,'/avatar/'+self.channel['id'])[0],200)
-        short=self.browser.request(HOST,'/api/studio/videos',dict(title='Short Wanet',filename='short.mp4',size=len(self.sample),fingerprint=hashlib.sha256(self.sample[:1024*1024]).hexdigest(),kind='short'))
+        short=self.browser.request(HOST,'/api/studio/videos',dict(title='Short CongoNet',filename='short.mp4',size=len(self.sample),fingerprint=hashlib.sha256(self.sample[:1024*1024]).hexdigest(),kind='short'))
         self.assertEqual(short[0],201,short)
         self.assertEqual(short[1]['kind'],'short')
         short_id=short[1]['id']

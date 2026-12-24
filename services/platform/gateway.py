@@ -17,15 +17,15 @@ def validate_endpoint(value):
         parsed = urlsplit(value)
         address = ipaddress.IPv4Address(parsed.hostname)
         port = parsed.port or 80
-        networks = [ipaddress.ip_network(item.strip()) for item in os.environ.get('WANET_UPSTREAM_NETWORKS', '127.0.0.1/32').split(',')]
-        blocked = {int(os.environ.get('WANET_WEB_PORT', '443')), int(os.environ.get('WANET_REGISTRY_PORT', '8443'))}
+        networks = [ipaddress.ip_network(item.strip()) for item in os.environ.get('CONGO_UPSTREAM_NETWORKS', '127.0.0.1/32').split(',')]
+        blocked = {int(os.environ.get('CONGO_WEB_PORT', '443')), int(os.environ.get('CONGO_REGISTRY_PORT', '8443'))}
         if (parsed.scheme != 'http' or parsed.username or parsed.password or parsed.path not in ('','/')
                 or parsed.query or parsed.fragment or port < 1024 or port in blocked
                 or not any(address in network for network in networks)
                 or address.is_multicast or address.is_unspecified):
             raise ValueError()
     except (ValueError, TypeError):
-        raise s.Problem('Endpoint attendu : http://IP:port (port ≥ 1024), dans un réseau autorisé par WANET_UPSTREAM_NETWORKS. Les ports Wanet sont interdits.')
+        raise s.Problem('Endpoint attendu : http://IP:port (port ≥ 1024), dans un réseau autorisé par CONGO_UPSTREAM_NETWORKS. Les ports CongoNet sont interdits.')
     return f'http://{address}:{port}'
 
 
@@ -56,7 +56,7 @@ class DependencyParser(HTMLParser):
         for value in values:
             parsed = urlsplit(value)
             host = (parsed.hostname or '').lower()
-            if host and not (host == 'wanet.com' or host.endswith('.wanet.com') or host == 'congonet.com' or host.endswith('.congonet.com')):
+            if host and not (host == 'congo.cd' or host.endswith('.congo.cd') or host == 'congonet.cd' or host.endswith('.congonet.cd')):
                 self.external.add(host)
 
 
@@ -67,19 +67,19 @@ def check_project(user_id, project_id, publish=False):
         raise s.Problem('Réservez un domaine et configurez un endpoint avant la vérification.')
     report = dict(ownership=False, manifest=False, reachable=False, external_dependencies=[], errors=[])
     try:
-        status, _, body = request(project['endpoint'], '/.well-known/wanet-verification', maximum=4096)
+        status, _, body = request(project['endpoint'], '/.well-known/congo-verification', maximum=4096)
         report['ownership'] = status == 200 and body.decode('utf-8').strip() == project['verification_token']
         if not report['ownership']:
             report['errors'].append('La preuve de propriété de l’endpoint est absente ou incorrecte.')
         else:
-            status, _, body = request(project['endpoint'], '/wanet.json', maximum=65536)
+            status, _, body = request(project['endpoint'], '/congo.json', maximum=65536)
             manifest = json.loads(body) if status == 200 else {}
             report['manifest'] = (isinstance(manifest, dict) and manifest.get('domain') == project['domain']
                 and isinstance(manifest.get('name'), str) and bool(manifest['name'].strip())
                 and manifest.get('type') == project['type'] and isinstance(manifest.get('version'), str)
                 and isinstance(manifest.get('search'), dict) and isinstance(manifest['search'].get('index'), bool))
             if not report['manifest']:
-                report['errors'].append('wanet.json doit indiquer name, domain, type, version et search.index ; domaine et type doivent correspondre au projet.')
+                report['errors'].append('congo.json doit indiquer name, domain, type, version et search.index ; domaine et type doivent correspondre au projet.')
             status, headers, body = request(project['endpoint'], '/', maximum=1024 * 1024)
             report['reachable'] = 200 <= status < 300
             if not report['reachable']:
@@ -89,7 +89,7 @@ def check_project(user_id, project_id, publish=False):
                 parser.feed(body.decode('utf-8', errors='replace'))
                 report['external_dependencies'] = sorted(parser.external)
                 if parser.external:
-                    report['errors'].append('La page d’accueil charge des ressources hors Wanet.')
+                    report['errors'].append('La page d’accueil charge des ressources hors CongoNet.')
     except (OSError, ValueError, UnicodeError, http.client.HTTPException):
         report['errors'].append('Endpoint inaccessible, réponse invalide ou trop volumineuse.')
     report['ready'] = all(report[key] for key in ('ownership','manifest','reachable')) and not report['errors']
@@ -118,13 +118,13 @@ def route(host):
 
 
 def proxy(handler, project):
-    # No credential used by Wanet itself is sent to a developer endpoint.
+    # No credential used by CongoNet itself is sent to a developer endpoint.
     excluded = {'host','connection','keep-alive','transfer-encoding','te','trailer','upgrade','proxy-authorization','proxy-authenticate','content-length'}
     excluded.update(part.strip().lower() for part in handler.headers.get('Connection', '').split(','))
     headers = {key: value for key, value in handler.headers.items() if key.lower() not in excluded and not key.lower().startswith('x-forwarded-')}
     cookies = headers.pop('Cookie', headers.pop('cookie', ''))
     if cookies:
-        headers['Cookie'] = '; '.join(part for part in cookies.split(';') if not part.strip().startswith('__Host-wanet'))
+        headers['Cookie'] = '; '.join(part for part in cookies.split(';') if not part.strip().startswith('__Host-congo'))
     headers['Host'] = project['domain']
     headers['X-Forwarded-Proto'] = 'https'
     headers['X-Forwarded-Host'] = project['domain']
@@ -143,7 +143,7 @@ def proxy(handler, project):
         for key, value in response_headers:
             if key.lower() in excluded | hop | {'server','date'}:
                 continue
-            if key.lower() == 'set-cookie' and (re.search(r'(?:^|;)\s*domain\s*=', value, re.I) or value.lstrip().startswith('__Host-wanet')):
+            if key.lower() == 'set-cookie' and (re.search(r'(?:^|;)\s*domain\s*=', value, re.I) or value.lstrip().startswith('__Host-congo')):
                 continue
             handler.send_header(key, value)
         handler.send_header('Content-Length', str(len(payload)))
@@ -151,4 +151,4 @@ def proxy(handler, project):
         if handler.command != 'HEAD':
             handler.wfile.write(payload)
     except (OSError, ValueError, s.Problem, http.client.HTTPException):
-        handler.send_error(502, 'Application Wanet indisponible')
+        handler.send_error(502, 'Application CongoNet indisponible')

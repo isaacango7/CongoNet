@@ -1,7 +1,7 @@
 # CongoNet
 
 Réseau local autonome : DNS, HTTPS, recherche, comptes, console développeur,
-MyTube, le navigateur **Wanet Search** et la messagerie **CongoChat**.
+MyTube, le navigateur **CongoSearch** et la messagerie **CongoChat**.
 Les services fonctionnent sans accès à Internet. Python 3.11+ ; quatre dépendances,
 versions fixées dans `requirements.txt`.
 
@@ -14,20 +14,20 @@ curl -fsSL https://raw.githubusercontent.com/isaacango7/CongoNet/main/install.sh
 La commande télécharge le projet dans `~/CongoNet`, installe Python s'il manque,
 crée l'environnement `.venv`, installe les dépendances et prépare les certificats
 dans `~/CongoNetPKI`. macOS et Linux. Autre dossier : préfixer `bash` par
-`WANET_DIR=/chemin`.
+`CONGO_DIR=/chemin`.
 
-**Certificats.** Les applications déjà compilées (CongoChat, Wanet Search) font
+**Certificats.** Les applications déjà compilées (CongoChat, CongoSearch) font
 confiance à l'autorité de certification du serveur d'origine. Pour qu'elles
 fonctionnent avec un nouveau serveur sans aucun réglage, celui-ci reprend les
 certificats du serveur d'origine pendant l'installation. Sur le serveur
 d'origine, démarré :
 
 ```sh
-./wanet code
+./congo code
 ```
 
 affiche la commande complète à taper sur la nouvelle machine, de la forme
-`curl … | WANET_PKI_FROM=adresse WANET_PKI_CODE=XXXXX-XXXXX-XXXXX-XXXXX bash`.
+`curl … | CONGO_PKI_FROM=adresse CONGO_PKI_CODE=XXXXX-XXXXX-XXXXX-XXXXX bash`.
 Les deux machines doivent être sur le même réseau : la nouvelle demande les
 certificats à l'ancienne, qui les lui remet scellés par le code (AES-256-GCM,
 scrypt). Rien ne passe par GitHub ; le code reste dans
@@ -46,16 +46,16 @@ installé, mais les applications doivent être recompilées avec lui.
 
 ```sh
 cd ~/CongoNet
-./wanet start      # registre, sites HTTPS et DNS
-./wanet status     # ce qui tourne
-./wanet info       # adresse du serveur et réglages des appareils
-./wanet logs       # journaux en direct
-./wanet stop       # tout arrêter
-./wanet trust      # macOS : naviguer sur wanet.com depuis le serveur lui-même
-./wanet update     # récupérer la dernière version
+./congo start      # registre, sites HTTPS et DNS
+./congo status     # ce qui tourne
+./congo info       # adresse du serveur et réglages des appareils
+./congo logs       # journaux en direct
+./congo stop       # tout arrêter
+./congo trust      # macOS : naviguer sur congo.cd depuis le serveur lui-même
+./congo update     # récupérer la dernière version
 ```
 
-Sur macOS les ports 443 et 53 s'ouvrent sans mot de passe ; sous Linux `./wanet`
+Sur macOS les ports 443 et 53 s'ouvrent sans mot de passe ; sous Linux `./congo`
 demande `sudo`. Le serveur HTTPS abandonne alors les privilèges root pour retrouver
 l'utilisateur appelant. Les certificats sont recherchés dans le dossier
 `CongoNetPKI` de cet utilisateur. Journaux : `data/logs`.
@@ -63,27 +63,27 @@ l'utilisateur appelant. Les certificats sont recherchés dans le dossier
 Lancement manuel, un terminal par service, si besoin de déboguer :
 
 ```sh
-.venv/bin/python wanet_registry.py
-sudo .venv/bin/python wanet_web.py
-sudo .venv/bin/python wanet_dns.py
+.venv/bin/python congo_registry.py
+sudo .venv/bin/python congo_web.py
+sudo .venv/bin/python congo_dns.py
 ```
 
 Ouvrir :
 
-- https://compte.wanet.com — créer un compte ;
-- https://console.wanet.com — se connecter avec ce compte et créer un projet ;
-- https://wanet.com — recherche ;
-- https://registry.wanet.com — services publiés ;
-- https://time.wanet.com — heure locale du réseau.
-- https://mytube.wanet.com — vidéos et chaînes MyTube.
-- https://congochat.wanet.com — messagerie CongoChat dans le navigateur.
+- https://compte.congo.cd — créer un compte ;
+- https://console.congo.cd — se connecter avec ce compte et créer un projet ;
+- https://congo.cd — recherche ;
+- https://registry.congo.cd — services publiés ;
+- https://time.congo.cd — heure locale du réseau.
+- https://mytube.congo.cd — vidéos et chaînes MyTube.
+- https://congochat.congo.cd — messagerie CongoChat dans le navigateur.
 
 Les appareils doivent utiliser l’IP LAN du Mac comme serveur DNS et faire confiance
 à l’autorité de certification CongoNet. Les certificats existants sont conservés.
 Le DNS suit automatiquement les changements d’adresse DHCP de l’interface `en0`
 (vérification toutes les 5 secondes; TTL des réponses locales de 5 secondes). Pour
-un autre adaptateur, démarrer DNS avec `WANET_INTERFACE=nom_interface`. Une adresse
-fixe peut être imposée avec `WANET_IP=adresse`.
+un autre adaptateur, démarrer DNS avec `CONGO_INTERFACE=nom_interface`. Une adresse
+fixe peut être imposée avec `CONGO_IP=adresse`.
 
 ## Ce qui est utilisable
 
@@ -107,7 +107,7 @@ Le worker retente toutes les 30 secondes si le registre ou le robot échoue.
 Dépublier retire immédiatement le domaine de la gateway et des résultats de recherche.
 Les projets non publiés sont exclus du registre public.
 
-**MyTube** : connexion avec le compte Wanet, création de chaîne, envoi reprenable de
+**MyTube** : connexion avec le compte congolais, création de chaîne, envoi reprenable de
 vidéos MP4/MOV/WebM/MKV, conversion locale, puis publication depuis le studio.
 La chaîne affiche accueil, vidéos, Shorts, playlists et présentation ; le créateur
 peut choisir sa bannière, sa photo de profil et les miniatures des vidéos.
@@ -116,29 +116,29 @@ Lecture, recherche, abonnements, commentaires et listes personnelles sont dispon
 sur le réseau local. Les fichiers sont conservés dans `data/mytube` par défaut.
 Le serveur Web démarre automatiquement le worker de conversion.
 
-**Identité Wanet** : chaque compte possède une adresse de la forme
-`identifiant@wanet.com`. Les comptes existants gardent leur identifiant et peuvent
+**Identité CongoNet** : chaque compte possède une adresse de la forme
+`identifiant@congo.cd`. Les comptes existants gardent leur identifiant et peuvent
 se connecter avec leur adresse complète. La création se fait par étapes.
 
-**CongoNet** : le site `congonet.com` présente le réseau en huit sections et quatre
-pages. Wanet Search contient des liens directs vers Compte, Console, MyTube Studio,
+**CongoNet** : le site `congonet.cd` présente le réseau en huit sections et quatre
+pages. CongoSearch contient des liens directs vers Compte, Console, MyTube Studio,
 Shorts et les pages CongoNet. Le registre reste accessible aux services mais n'est
 pas proposé dans les résultats publics.
 
-## Reconstruire l'index avec WanetBot
+## Reconstruire l'index avec CongoBot
 
-Une publication depuis Wanet Console déclenche automatiquement l'indexation.
+Une publication depuis CongoNet Console déclenche automatiquement l'indexation.
 Pour reconstruire l'index manuellement, laissez le registre et le serveur Web actifs,
 puis lancez dans un quatrième terminal :
 
 ```sh
-.venv/bin/python wanetbot.py
+.venv/bin/python congobot.py
 ```
 
 ## Essayer une publication complète
 
-1. Créer un compte sur `compte.wanet.com`.
-2. Ouvrir la console, suivre « Se connecter avec Wanet », puis autoriser la connexion.
+1. Créer un compte sur `compte.congo.cd`.
+2. Ouvrir la console, suivre « Se connecter avec un compte congolais », puis autoriser la connexion.
 3. Créer un projet et réserver son domaine.
 4. Dans le projet, ouvrir « Essayer avec un site local de démonstration » et lancer
    la commande affichée dans un autre terminal :
@@ -159,14 +159,14 @@ qui ne présente pas la preuve correcte est refusé.
 
 | Variable | Valeur par défaut | Usage |
 | --- | --- | --- |
-| `WANET_PKI` | `~/CongoNetPKI` de l’utilisateur appelant | Certificats existants |
-| `WANET_WEB_PORT` | `443` | HTTPS public et port utilisé par le robot |
-| `WANET_REGISTRY_PORT` | `8443` | Registre ; fournir aussi au Web et au robot si modifié |
-| `WANET_INDEX_PATH` | `data/sites.json` | Index partagé Web/robot/worker ; chemin alternatif pour tests |
-| `WANET_DNS_PORT` | `53` | DNS UDP |
-| `WANET_IP` | DNS : IP `en0` ; robot : `127.0.0.1` | Adresse LAN annoncée / serveur à crawler |
-| `WANET_INTERFACE` | `en0` | Interface macOS suivie pour l’adresse DHCP du DNS |
-| `WANET_UPSTREAM_NETWORKS` | `127.0.0.1/32` | CIDR IPv4 autorisés pour les endpoints, séparés par des virgules |
+| `CONGO_PKI` | `~/CongoNetPKI` de l’utilisateur appelant | Certificats existants |
+| `CONGO_WEB_PORT` | `443` | HTTPS public et port utilisé par le robot |
+| `CONGO_REGISTRY_PORT` | `8443` | Registre ; fournir aussi au Web et au robot si modifié |
+| `CONGO_INDEX_PATH` | `data/sites.json` | Index partagé Web/robot/worker ; chemin alternatif pour tests |
+| `CONGO_DNS_PORT` | `53` | DNS UDP |
+| `CONGO_IP` | DNS : IP `en0` ; robot : `127.0.0.1` | Adresse LAN annoncée / serveur à crawler |
+| `CONGO_INTERFACE` | `en0` | Interface macOS suivie pour l’adresse DHCP du DNS |
+| `CONGO_UPSTREAM_NETWORKS` | `127.0.0.1/32` | CIDR IPv4 autorisés pour les endpoints, séparés par des virgules |
 | `MYTUBE_MEDIA_DIR` | `data/mytube` | Stockage des vidéos et miniatures |
 | `MYTUBE_USER_QUOTA` | `10 Gio` | Quota par créateur, en octets |
 | `MYTUBE_MAX_UPLOAD` | `2 Gio` | Taille maximale d’un fichier, en octets |
@@ -176,11 +176,11 @@ Par défaut, seuls les projets hébergés sur le Mac peuvent être publiés. Pou
 un serveur développeur du LAN, préciser son IP ou un réseau contrôlé :
 
 ```sh
-sudo env WANET_UPSTREAM_NETWORKS=127.0.0.1/32,192.168.1.42/32 .venv/bin/python wanet_web.py
+sudo env CONGO_UPSTREAM_NETWORKS=127.0.0.1/32,192.168.1.42/32 .venv/bin/python congo_web.py
 ```
 
 Remplacer l’adresse par celle du serveur voulu. Les endpoints doivent utiliser
-`http://IP:port`, avec un port ≥ 1024 hors ports Wanet. Aucune résolution DNS amont
+`http://IP:port`, avec un port ≥ 1024 hors ports CongoNet. Aucune résolution DNS amont
 ni redirection n’est suivie pendant la vérification. L’accès public est HTTPS ;
 le lien gateway → serveur développeur est HTTP sur le réseau explicitement autorisé.
 
@@ -227,7 +227,7 @@ sans Internet, télécharger les wheels adaptés à la machine cible puis instal
 
 ## Limites actuelles
 
-La connexion compte → console est une intégration réservée aux deux services Wanet,
+La connexion compte → console est une intégration réservée aux deux services CongoNet,
 avec code à usage unique, état de navigateur et preuve du vérificateur. Ce n’est pas
 encore un fournisseur OAuth/OIDC destiné aux applications tierces. La bascule de
 compte est propre à chaque interface ; utiliser « Changer de compte » dans la console
@@ -237,7 +237,7 @@ Pas encore de MFA, récupération autonome de mot de passe, transfert de propri�
 hébergement de code ni navigateur natif. Un opérateur local peut réinitialiser un
 compte avec le script documenté. La gateway HTTP couvre GET/HEAD/POST/PUT/PATCH/DELETE/OPTIONS,
 avec corps de requête limité à 2 Mio et réponse à 8 Mio ; pas de WebSocket ni streaming.
-Le contrôle Wanet Ready porte sur la preuve, le manifeste et les ressources HTML directes
+Le contrôle CongoNet Ready porte sur la preuve, le manifeste et les ressources HTML directes
 de l’accueil, pas sur toutes les dépendances JavaScript/CSS transitives.
 Les services Chat et Files sont encore des présentations. Le PDF reste la feuille
 de route globale ; cette livraison rend opérationnels les comptes, MyTube et le parcours
@@ -248,21 +248,21 @@ principal de publication de la console.
 Messagerie du réseau : discussions, groupes, appels audio et vidéo, statuts et fil.
 La même interface sert le navigateur, Android et Mac.
 
-- Navigateur : https://congochat.wanet.com
+- Navigateur : https://congochat.congo.cd
 - Android 9+ : [dist/CongoChat.apk](dist/CongoChat.apk)
 - Mac (macOS 12+) : [dist/CongoChat-mac.zip](dist/CongoChat-mac.zip)
-- Page d'installation pour les appareils du réseau : https://congochat.wanet.com/download
+- Page d'installation pour les appareils du réseau : https://congochat.congo.cd/download
 
 Fonctionnalités, fonctionnement et limites : [guide CongoChat](docs/congochat.md).
-Le service est intégré à `wanet_web.py` ; aucun serveur supplémentaire à lancer.
+Le service est intégré à `congo_web.py` ; aucun serveur supplémentaire à lancer.
 Sources : `sites/chat` (interface), `services/congochat` (serveur),
 `mobile/congochat` (Android), `desktop/congochat-mac` (macOS).
 
-## Navigateur Wanet Search
+## Navigateur CongoSearch
 
-Sources et documentation : [wanet-search](wanet-search/README.md). Binaires :
-[Android](wanet-search/releases/WanetSearch-android.apk) et
-[macOS Intel 11.3+](wanet-search/releases/WanetSearch-macOS-11.3-Intel.zip).
+Sources et documentation : [congosearch](congosearch/README.md). Binaires :
+[Android](congosearch/releases/CongoSearch-android.apk) et
+[macOS Intel 11.3+](congosearch/releases/CongoSearch-macOS-11.3-Intel.zip).
 Le bouton « Mode IA » de ces binaires pointe vers un service qui ne fait plus
 partie du projet.
 
@@ -275,8 +275,8 @@ Les outils de compilation ne sont pas fournis.
   par variables d'environnement, décrites en tête du script.
 - **CongoChat Mac** : `sh desktop/congochat-mac/build.sh` (outils en ligne de
   commande Xcode).
-- **Wanet Search Android** : JDK 17 et SDK Android 36, `sdk.dir=…` dans
-  `local.properties`, puis `./gradlew assembleDebug` dans `wanet-search/apps/android`.
+- **CongoSearch Android** : JDK 17 et SDK Android 36, `sdk.dir=…` dans
+  `local.properties`, puis `./gradlew assembleDebug` dans `congosearch/apps/android`.
 
 Les APK sont signées avec la clé `~/.android/debug.keystore` : la conserver pour
 que les mises à jour s'installent par-dessus les versions existantes.

@@ -9,7 +9,7 @@
 #   ANDROID_BUILD_TOOLS   dossier contenant aapt2, zipalign, core-lambda-stubs.jar, lib/d8.jar et lib/apksigner.jar
 #   ANDROID_JAR           android.jar de la plateforme de compilation
 #   JAVA_HOME             JDK (javac, java, jar)
-#   WANET_PKI             dossier de l'autorité CongoNet (congonet-ca.crt)
+#   CONGO_PKI             dossier de l'autorité CongoNet (congonet-ca.crt)
 #   CONGOCHAT_KEYSTORE, CONGOCHAT_KEY_ALIAS, CONGOCHAT_KS_PASS, CONGOCHAT_KEY_PASS   signature
 #   CONGOCHAT_VERSION_NAME, CONGOCHAT_VERSION_CODE                                   version publiée
 #   CONGOCHAT_BUILD_DIR   dossier de travail (par défaut : dossier temporaire, effacé à la fin)
@@ -80,7 +80,7 @@ APKSIGNER_JAR="$BUILD_TOOLS/lib/apksigner.jar"
 # javac a besoin de ces déclarations pour compiler les lambdas contre android.jar.
 LAMBDA_STUBS="$BUILD_TOOLS/core-lambda-stubs.jar"
 
-PKI_DIR="${WANET_PKI:-$HOME/CongoNetPKI}"
+PKI_DIR="${CONGO_PKI:-$HOME/CongoNetPKI}"
 CA="$PKI_DIR/congonet-ca.crt"
 KEYSTORE="${CONGOCHAT_KEYSTORE:-$HOME/.android/debug.keystore}"
 KEY_ALIAS="${CONGOCHAT_KEY_ALIAS:-androiddebugkey}"
@@ -99,7 +99,7 @@ export CONGOCHAT_KS_PASS CONGOCHAT_KEY_PASS
 [ -n "$JAVA" ] && [ -x "$JAVA" ] || fail "java introuvable : installez un JDK ou indiquez JAVA_HOME."
 [ -n "$JAR" ] && [ -x "$JAR" ] || fail "jar introuvable : il faut un JDK complet (JAVA_HOME)."
 command -v zip >/dev/null 2>&1 || fail "la commande zip est introuvable."
-[ -f "$CA" ] || fail "certificat de l'autorité CongoNet introuvable : $CA. Lancez scripts/setup_pki.py ou indiquez WANET_PKI."
+[ -f "$CA" ] || fail "certificat de l'autorité CongoNet introuvable : $CA. Lancez scripts/setup_pki.py ou indiquez CONGO_PKI."
 [ -f "$KEYSTORE" ] || fail "magasin de clés de signature introuvable : $KEYSTORE (CONGOCHAT_KEYSTORE)."
 [ -f "$APP/AndroidManifest.xml" ] || fail "sources de l'application introuvables : $APP."
 
@@ -131,9 +131,9 @@ mkdir -p "$WORK/gen" "$WORK/classes" "$WORK/dex"
 
 # ---------------------------------------------------------------- construction
 
-step "Autorité CongoNet → res/raw/wanet_ca.crt"
+step "Autorité CongoNet → res/raw/congonet_ca.crt"
 mkdir -p "$APP/res/raw"
-cp "$CA" "$APP/res/raw/wanet_ca.crt"
+cp "$CA" "$APP/res/raw/congonet_ca.crt"
 
 step "Ressources (aapt2)"
 "$AAPT2" compile --dir "$APP/res" -o "$WORK/res.zip"
@@ -177,8 +177,8 @@ step "Vérification"
 "$JAVA" $NATIVE_ACCESS -jar "$APKSIGNER_JAR" verify --min-sdk-version "$MIN_SDK" "$WORK/CongoChat.apk" \
     || fail "apksigner refuse la signature de l'APK."
 BADGING=$("$AAPT2" dump badging "$WORK/CongoChat.apk")
-printf '%s\n' "$BADGING" | grep -q "^package: name='com.wanet.congochat' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'" \
-    || fail "l'APK ne porte pas l'identité attendue (com.wanet.congochat $VERSION_NAME / $VERSION_CODE)."
+printf '%s\n' "$BADGING" | grep -q "^package: name='cd.congo.congochat' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'" \
+    || fail "l'APK ne porte pas l'identité attendue (cd.congo.congochat $VERSION_NAME / $VERSION_CODE)."
 
 # ---------------------------------------------------------------- livraison
 

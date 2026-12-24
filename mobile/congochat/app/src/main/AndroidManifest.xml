@@ -2,7 +2,7 @@
 <!-- CongoChat pour Android : coquille WebView + services natifs.
      minSdk, targetSdk, versionCode et versionName sont injectés par scripts/build_congochat.sh (aapt2 link). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.wanet.congochat">
+    package="cd.congo.congochat">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -101,7 +101,7 @@
              lisibles par une autre application uniquement avec une autorisation ponctuelle. -->
         <provider
             android:name=".LocalFiles"
-            android:authorities="com.wanet.congochat.fichiers"
+            android:authorities="cd.congo.congochat.fichiers"
             android:exported="false"
             android:grantUriPermissions="true" />
     </application>

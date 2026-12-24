@@ -8,7 +8,7 @@ from . import store as t
 from services.platform import store as s
 from services.platform import http as auth
 
-HOST='mytube.wanet.com'
+HOST='mytube.congo.cd'
 ASSETS=s.ROOT/'services/mytube'
 ID=r'[A-Za-z0-9_-]{20,40}'
 AUTH_PATHS={'/login','/callback','/api/bootstrap','/api/account/logout','/api/account/switch'}
@@ -86,7 +86,7 @@ def stream(handler,video_id,user_id,thumbnail=False):
 def handle(handler):
     host=handler.headers.get('Host','').split(':')[0].lower()
     parsed=urlsplit(handler.path);path=parsed.path;query=parse_qs(parsed.query)
-    if host=='video.wanet.com':
+    if host=='video.congo.cd':
         handler.send_response(308);handler.send_header('Location',auth.origin(HOST)+handler.path);handler.send_header('Content-Length','0');handler.end_headers();return True
     if host!=HOST:return False
     if path in AUTH_PATHS:return False

@@ -72,7 +72,7 @@ transaction. Les noms système sont interdits et l’unicité SQLite tranche les
 Le changement d’endpoint ou de configuration remet le service en brouillon. Une publication
 refait le contrôle de propriété et vérifie que la version n’a pas changé entre-temps.
 
-La gateway ne contacte que les IP littérales de `WANET_UPSTREAM_NETWORKS`. Les ports
+La gateway ne contacte que les IP littérales de `CONGO_UPSTREAM_NETWORKS`. Les ports
 réservés au Web/Registry sont exclus. Le secret de preuve est un challenge de publication,
 pas une clé d’authentification : il doit être servi publiquement par le projet. La preuve
 empêche d’enregistrer un service non contrôlé, mais ne garantit pas l’innocuité de son code.

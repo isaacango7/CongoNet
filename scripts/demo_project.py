@@ -21,16 +21,16 @@ project = dict(project)
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == '/.well-known/wanet-verification':
+        if self.path == '/.well-known/congo-verification':
             body, kind = project['verification_token'], 'text/plain'
-        elif self.path == '/wanet.json':
+        elif self.path == '/congo.json':
             body, kind = json.dumps(dict(name=project['name'],domain=project['domain'],type=project['type'],version='1.0.0',search={'index':bool(project['indexable'])})), 'application/json'
         elif self.path == '/robots.txt':
             body, kind = 'User-agent: *\nAllow: /\nDisallow: /.well-known/\n', 'text/plain'
         elif self.path == '/':
             name = html.escape(project['name'])
             description = html.escape(project['description'], quote=True)
-            body = f'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{name}</title><meta name="description" content="{description}"><style>body{{background:#111815;color:#ecf4e8;font:18px system-ui;max-width:750px;margin:90px auto;padding:25px}}h1{{font-size:55px}}a{{color:#b9ef8b}}</style></head><body><p>MON PROJET WANET</p><h1>{name}</h1><p>{description}</p><p>Cette application est hébergée sur mon serveur et publiée via Wanet Console.</p><a href="https://wanet.com">Retour à Wanet Search</a></body></html>'''
+            body = f'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{name}</title><meta name="description" content="{description}"><style>body{{background:#111815;color:#ecf4e8;font:18px system-ui;max-width:750px;margin:90px auto;padding:25px}}h1{{font-size:55px}}a{{color:#b9ef8b}}</style></head><body><p>MON PROJET CONGO</p><h1>{name}</h1><p>{description}</p><p>Cette application est hébergée sur mon serveur et publiée via CongoNet Console.</p><a href="https://congo.cd">Retour à CongoSearch</a></body></html>'''
             kind = 'text/html'
         else:
             self.send_error(404)

@@ -59,7 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         viewMenuItem.submenu = viewMenu
         NSApp.mainMenu = menu
 
-        webView.load(URLRequest(url: URL(string: "https://congochat.wanet.com")!, cachePolicy: .reloadIgnoringLocalCacheData))
+        webView.load(URLRequest(url: URL(string: "https://congochat.congo.cd")!, cachePolicy: .reloadIgnoringLocalCacheData))
     }
 
     @objc private func reloadPage() {
@@ -70,7 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
-    private var allowedHosts: Set<String> { ["congochat.wanet.com", "compte.wanet.com"] }
+    private var allowedHosts: Set<String> { ["congochat.congo.cd", "compte.congo.cd"] }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -78,7 +78,7 @@ extension AppDelegate: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
             decisionHandler(.cancel)
             return
         }
-        if url.scheme == "blob", url.absoluteString.hasPrefix("blob:https://congochat.wanet.com/") {
+        if url.scheme == "blob", url.absoluteString.hasPrefix("blob:https://congochat.congo.cd/") {
             decisionHandler(.allow)
             return
         }
@@ -159,7 +159,7 @@ extension AppDelegate: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
                  initiatedByFrame frame: WKFrameInfo,
                  type: WKMediaCaptureType,
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
-        decisionHandler(origin.host == "congochat.wanet.com" ? .grant : .deny)
+        decisionHandler(origin.host == "congochat.congo.cd" ? .grant : .deny)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -174,7 +174,7 @@ extension AppDelegate: WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
         let html = """
         <!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
         <title>CongoChat</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:linear-gradient(160deg,#1B7BF0,#0647AE);color:#fff;font:16px/1.5 system-ui}main{max-width:480px;padding:40px;text-align:center}h1{font-size:28px;letter-spacing:-.02em;margin:0 0 12px}p{opacity:.92;margin:0 0 26px}a{display:inline-block;padding:13px 28px;border-radius:26px;background:#fff;color:#0750C4;font-weight:650;text-decoration:none}</style>
-        <main><h1>Connexion au réseau CongoNet impossible</h1><p>Vérifiez que ce Mac est connecté au réseau CongoNet et que le certificat CongoNet est installé, puis réessayez.</p><a href="https://congochat.wanet.com/">Réessayer</a></main>
+        <main><h1>Connexion au réseau CongoNet impossible</h1><p>Vérifiez que ce Mac est connecté au réseau CongoNet et que le certificat CongoNet est installé, puis réessayez.</p><a href="https://congochat.congo.cd/">Réessayer</a></main>
         """
         webView.loadHTMLString(html, baseURL: nil)
     }

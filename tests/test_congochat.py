@@ -1,4 +1,4 @@
-"""CongoChat : discussions conservées, confidentialité, groupes, statuts et appels, sur le vrai TLS Wanet."""
+"""CongoChat : discussions conservées, confidentialité, groupes, statuts et appels, sur le vrai TLS CongoNet."""
 import hashlib
 import http.client
 import json
@@ -14,8 +14,8 @@ from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import wanet_web as web
-import wanet_registry as registry
+import congo_web as web
+import congo_registry as registry
 from services.platform import store as s
 from services.congochat import store as f
 from test_accounts_console import Browser
@@ -30,7 +30,7 @@ class CongoChatTests(unittest.TestCase):
         s.initialize()
         cls.server = ThreadingHTTPServer(('127.0.0.1', 0), web.Handler)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_cert_chain(web.PKI / 'wanet-platform.crt', web.PKI / 'wanet-platform.key')
+        context.load_cert_chain(web.PKI / 'congo-platform.crt', web.PKI / 'congo-platform.key')
         cls.server.socket = context.wrap_socket(cls.server.socket, server_side=True)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
 
@@ -50,9 +50,9 @@ class CongoChatTests(unittest.TestCase):
 
     def request(self, path, data=None, token='', raw=None, extra=None, full=False):
         context = ssl.create_default_context(cafile=str(web.PKI / 'congonet-ca.crt'))
-        c = http.client.HTTPSConnection('congochat.wanet.com', self.server.server_port, context=context, timeout=40)
+        c = http.client.HTTPSConnection('congochat.congo.cd', self.server.server_port, context=context, timeout=40)
         c._create_connection = lambda address, timeout, source_address=None: socket.create_connection(('127.0.0.1', address[1]), timeout)
-        headers = {'Host': 'congochat.wanet.com'}
+        headers = {'Host': 'congochat.congo.cd'}
         if token:
             headers['Authorization'] = 'Bearer ' + token
         if data is not None:
@@ -66,11 +66,11 @@ class CongoChatTests(unittest.TestCase):
         return (r.status, value, r) if full else (r.status, value)
 
     def login(self, browser):
-        """Un nouvel appareil du même compte : échange d'un code Wanet Compte contre un jeton CongoChat."""
+        """Un nouvel appareil du même compte : échange d'un code Compte Congolais contre un jeton CongoChat."""
         verifier = s.uid() + s.uid()
-        status, value, _ = browser.request('compte.wanet.com', '/api/account/authorize', {'audience': 'congochat.wanet.com', 'state': s.digest(s.uid()), 'challenge': s.digest(verifier)})
+        status, value, _ = browser.request('compte.congo.cd', '/api/account/authorize', {'audience': 'congochat.congo.cd', 'state': s.digest(s.uid()), 'challenge': s.digest(verifier)})
         self.assertEqual(status, 200, value)
-        self.assertTrue(value['redirect'].startswith('https://congochat.wanet.com/callback?'))
+        self.assertTrue(value['redirect'].startswith('https://congochat.congo.cd/callback?'))
         code = parse_qs(urlsplit(value['redirect']).query)['code'][0]
         status, result, response = self.request('/api/token', {'code': code, 'verifier': verifier}, full=True)
         self.assertEqual(status, 200, result)
@@ -104,7 +104,7 @@ class CongoChatTests(unittest.TestCase):
     # ------------------------------------------------------------ session
     def test_session_origin_revocation_and_media_cookie(self):
         self.assertEqual(self.request('/api/sync')[0], 401)
-        self.assertEqual(self.request('/api/sync', token=self.at, extra={'Origin': 'https://evil.wanet.com'})[0], 403)
+        self.assertEqual(self.request('/api/sync', token=self.at, extra={'Origin': 'https://evil.congo.cd'})[0], 403)
         tid = self.thread()
         status, value = self.request('/api/upload?thread=' + tid + '&client=cookie-media-1&name=photo.jpg', token=self.at, raw=b'photo', extra={'Content-Type': 'image/jpeg'})
         self.assertEqual(status, 201, value)
@@ -119,7 +119,7 @@ class CongoChatTests(unittest.TestCase):
         self.assertEqual(self.request('/api/messages', {'thread_id': tid, 'body': 'x', 'client_id': 'cookie-post-1'}, extra=cookie)[0], 401)
         self.assertEqual(self.request('/api/logout', {}, fresh['token'])[0], 200)
         self.assertEqual(self.request('/api/sync', token=fresh['token'])[0], 401)
-        self.ab.request('compte.wanet.com', '/api/account/logout', {})
+        self.ab.request('compte.congo.cd', '/api/account/logout', {})
         self.assertEqual(self.request('/api/sync', token=self.at)[0], 401)
 
     # ------------------------------------------------------------ messages
@@ -452,19 +452,6 @@ class CongoChatTests(unittest.TestCase):
             self.assertEqual(c.execute('SELECT body FROM congochat_messages WHERE id=?', (mid,)).fetchone()[0], 'conservé dans la sauvegarde')
             self.assertEqual(c.execute('SELECT count(*) FROM congochat_tokens').fetchone()[0], 0)
             self.assertEqual(c.execute('SELECT count(*) FROM congochat_statuses').fetchone()[0], 0)
-
-    def test_old_addresses_redirect_to_the_new_ones(self):
-        context = ssl.create_default_context(cafile=str(web.PKI / 'congonet-ca.crt'))
-        for old, new in (('freechat.wanet.com', 'congochat.wanet.com'), ('wanetlink.com', 'congonet.com')):
-            c = http.client.HTTPSConnection(old, self.server.server_port, context=context, timeout=15)
-            c._create_connection = lambda address, timeout, source_address=None: socket.create_connection(('127.0.0.1', address[1]), timeout)
-            c.request('GET', '/download?x=1', headers={'Host': old})
-            r = c.getresponse()
-            r.read()
-            self.assertEqual(r.status, 308)
-            self.assertTrue(r.getheader('Location').startswith(f'https://{new}'), r.getheader('Location'))
-            self.assertTrue(r.getheader('Location').endswith('/download?x=1'))
-            c.close()
 
 
 if __name__ == '__main__':

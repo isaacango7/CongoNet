@@ -311,14 +311,14 @@ def clear_history(user_id):
 
 def search_cards(query,limit=8):
     rows=listing(query=query)['videos'][:limit]
-    return [dict(title=row['title'],url='https://mytube.wanet.com'+('/shorts?v=' if row['kind']=='short' else '/watch?v=')+row['id'],domain='mytube.wanet.com',description=row['description'] or 'Vidéo de '+row['channel_name'],content=row['title']+' '+row['channel_name'],category='Short' if row['kind']=='short' else 'Vidéo',type='video',favicon='https://mytube.wanet.com/favicon.svg',images=[],videos=['https://mytube.wanet.com/media/'+row['id']]) for row in rows]
+    return [dict(title=row['title'],url='https://mytube.congo.cd'+('/shorts?v=' if row['kind']=='short' else '/watch?v=')+row['id'],domain='mytube.congo.cd',description=row['description'] or 'Vidéo de '+row['channel_name'],content=row['title']+' '+row['channel_name'],category='Short' if row['kind']=='short' else 'Vidéo',type='video',favicon='https://mytube.congo.cd/favicon.svg',images=[],videos=['https://mytube.congo.cd/media/'+row['id']]) for row in rows]
 
 
 def channel_index_cards():
     with s.db() as db:
         rows=db.execute('''SELECT c.id,c.name,c.handle,c.description FROM tube_channels c
           WHERE EXISTS (SELECT 1 FROM tube_videos v WHERE v.channel_id=c.id AND v.status='ready' AND v.visibility='public')''').fetchall()
-    return [dict(title='Chaîne MyTube · '+r['name'],url='https://mytube.wanet.com/channel?id='+r['id'],domain='mytube.wanet.com',description=r['description'] or 'Vidéos de '+r['name'],content=r['name']+' '+r['handle'],category='Vidéo',type='channel',favicon='https://mytube.wanet.com/favicon.svg') for r in rows]
+    return [dict(title='Chaîne MyTube · '+r['name'],url='https://mytube.congo.cd/channel?id='+r['id'],domain='mytube.congo.cd',description=r['description'] or 'Vidéos de '+r['name'],content=r['name']+' '+r['handle'],category='Vidéo',type='channel',favicon='https://mytube.congo.cd/favicon.svg') for r in rows]
 
 
 def playlists(channel_id,user_id=None):

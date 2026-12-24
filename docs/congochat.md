@@ -6,11 +6,11 @@ l'application Mac et l'application Android ; l'historique est le même partout.
 
 | Appareil | Comment l'obtenir |
 | --- | --- |
-| Navigateur | https://congochat.wanet.com |
-| Android 9+ | https://congochat.wanet.com/download, ou `dist/CongoChat.apk` |
-| Mac (macOS 12+) | https://congochat.wanet.com/download, ou `dist/CongoChat-mac.zip` |
+| Navigateur | https://congochat.congo.cd |
+| Android 9+ | https://congochat.congo.cd/download, ou `dist/CongoChat.apk` |
+| Mac (macOS 12+) | https://congochat.congo.cd/download, ou `dist/CongoChat-mac.zip` |
 
-On se connecte avec son compte Wanet (https://compte.wanet.com).
+On se connecte avec son compte congolais (https://compte.congo.cd).
 
 ## Ce que fait l'application
 
@@ -68,7 +68,7 @@ On se connecte avec son compte Wanet (https://compte.wanet.com).
   (outils en ligne de commande Xcode). L'application n'est pas notarisée : au premier
   lancement, clic droit puis « Ouvrir ».
 - Les deux applications exigent que l'appareil fasse confiance au certificat
-  CongoNet (`./wanet trust` sur Mac ; l'application Android l'embarque).
+  CongoNet (`./congo trust` sur Mac ; l'application Android l'embarque).
 
 ## Tests
 

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Create the Wanet OIDC RSA signing key outside the source tree."""
+"""Create the CongoNet OIDC RSA signing key outside the source tree."""
 import os
 from pathlib import Path
 import sys
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from wanet_config import PKI
+from congo_config import PKI
 
-target = Path(os.environ.get('WANET_OIDC_KEY', str(PKI / 'wanet-oidc-signing.pem')))
+target = Path(os.environ.get('CONGO_OIDC_KEY', str(PKI / 'congo-oidc-signing.pem')))
 target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
 if target.exists():
     raise SystemExit(f'Refusing to overwrite existing key: {target}')

@@ -6,7 +6,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from services.platform import store as s
 
-parser = argparse.ArgumentParser(description='Réinitialiser un compte Wanet depuis le serveur.')
+parser = argparse.ArgumentParser(description='Réinitialiser un compte congolais depuis le serveur.')
 parser.add_argument('username')
 args = parser.parse_args()
 with s.db() as connection:

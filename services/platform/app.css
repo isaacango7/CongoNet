@@ -2,7 +2,7 @@
 
 @media(min-width:641px){aside{position:sticky;top:0;height:100vh;overflow-y:auto}}a.button{display:inline-block;padding:11px 18px;border-radius:9px;font-weight:650}
 
-/* Wanet identity: compact controls, monochrome surfaces and a blue accent. */
+/* CongoNet identity: compact controls, monochrome surfaces and a blue accent. */
 button,.primary,a.button{border-radius:999px;padding:8px 16px;border-width:1px}button.primary,.primary.button{background:var(--ink);border-color:var(--ink);color:var(--bg)}.brand span{color:var(--ink)}.wizard-progress{color:var(--muted);font-size:12px;margin-bottom:12px}.address-field{display:flex;align-items:center;border:1px solid var(--border);border-radius:8px;overflow:hidden}.address-field:focus-within{border-color:#8ab4f8}.address-field input{border:0;min-width:0}.address-field span{padding:0 14px 0 0;white-space:nowrap;color:var(--muted)}.auth .card{align-self:center}.auth .card h2{font-size:24px}.tabs button{flex:1}.badge.good,.online::before{color:var(--ink)}
 @media(prefers-color-scheme:light){:root{color-scheme:light;--bg:#fff;--panel:#fff;--border:#dadce0;--muted:#5f6368;--ink:#202124;--danger:#b3261e}body{background:var(--bg)}aside{background:#f8f9fa}.card,.stat{background:#fff}.hero{background:#f8f9fa;border-color:#dadce0}.avatar{background:#e8eaed;color:#202124}input,textarea,select{background:#fff;color:var(--ink);border-color:#dadce0}.card .card{background:#f8f9fa}nav button.active{background:#e8eaed;color:#202124}.badge.good{background:#e8f0fe;border-color:#d2e3fc;color:#174ea6}.note{background:#e8f0fe;color:#174ea6}pre{background:#f8f9fa}.primary,.primary.button{background:#202124;color:#fff}#notice{background:#202124;color:#fff}}
 /* Keep every action legible in both system color schemes. */

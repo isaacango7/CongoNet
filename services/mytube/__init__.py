@@ -1,1 +1,1 @@
-"""MyTube: local video publishing with Wanet accounts."""
+"""MyTube: local video publishing with CongoNet accounts."""

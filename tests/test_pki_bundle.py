@@ -15,11 +15,11 @@ from cryptography.x509.oid import NameOID
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-import wanet_pki
-import wanet_web as web
+import congo_pki
+import congo_web as web
 
 SCRIPT = ROOT / 'scripts' / 'pki_bundle.py'
-NAMES = ['congonet-ca.crt', 'congonet-ca.key', 'wanet-platform.crt', 'wanet-platform.key', 'wanet-oidc-signing.pem']
+NAMES = ['congonet-ca.crt', 'congonet-ca.key', 'congo-platform.crt', 'congo-platform.key', 'congo-oidc-signing.pem']
 CODE_FORMAT = r'^([A-Z2-9]{5}-){3}[A-Z2-9]{5}$'
 
 
@@ -41,9 +41,9 @@ class Base(unittest.TestCase):
         self.temporary.cleanup()
 
     def run_script(self, pki, *arguments, **settings):
-        environment = {key: value for key, value in os.environ.items() if not key.startswith('WANET_')}
+        environment = {key: value for key, value in os.environ.items() if not key.startswith('CONGO_')}
         # Dossier personnel vide : aucun fichier copié n'y est trouvé par hasard.
-        environment.update(WANET_PKI=str(pki), HOME=str(self.base / 'maison'))
+        environment.update(CONGO_PKI=str(pki), HOME=str(self.base / 'maison'))
         environment.update({key: str(value) for key, value in settings.items()})
         return subprocess.run([sys.executable, '-B', str(SCRIPT), *arguments], env=environment,
                               capture_output=True, text=True, timeout=180)
@@ -71,15 +71,15 @@ class CopiedFileTests(Base):
         sealed = self.bundle.read_bytes()
         for name in NAMES:
             self.assertNotIn((self.origin / name).read_bytes()[:20], sealed)
-        self.assertEqual(self.run_script(self.target, 'import', '--check', WANET_PKI_BUNDLE=self.bundle).returncode, 0)
+        self.assertEqual(self.run_script(self.target, 'import', '--check', CONGO_PKI_BUNDLE=self.bundle).returncode, 0)
         # Le code se tape aussi en minuscules et sans tirets.
-        result = self.run_script(self.target, 'import', WANET_PKI_BUNDLE=self.bundle, WANET_PKI_CODE=code.replace('-', '').lower())
+        result = self.run_script(self.target, 'import', CONGO_PKI_BUNDLE=self.bundle, CONGO_PKI_CODE=code.replace('-', '').lower())
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_same_certificates()
 
     def test_wrong_code_writes_nothing(self):
         self.export()
-        result = self.run_script(self.target, 'import', WANET_PKI_BUNDLE=self.bundle, WANET_PKI_CODE='AAAAA-AAAAA-AAAAA-AAAAA')
+        result = self.run_script(self.target, 'import', CONGO_PKI_BUNDLE=self.bundle, CONGO_PKI_CODE='AAAAA-AAAAA-AAAAA-AAAAA')
         self.assertEqual(result.returncode, 2)
         self.assertFalse(self.target.exists())
 
@@ -87,8 +87,8 @@ class CopiedFileTests(Base):
         code = self.export()
         self.target.mkdir(parents=True)
         (self.target / 'congonet-ca.key').write_bytes(b'cle deja la')
-        self.assertEqual(self.run_script(self.target, 'import', '--check', WANET_PKI_BUNDLE=self.bundle, WANET_PKI_CODE=code).returncode, 1)
-        self.assertEqual(self.run_script(self.target, 'import', WANET_PKI_BUNDLE=self.bundle, WANET_PKI_CODE=code).returncode, 1)
+        self.assertEqual(self.run_script(self.target, 'import', '--check', CONGO_PKI_BUNDLE=self.bundle, CONGO_PKI_CODE=code).returncode, 1)
+        self.assertEqual(self.run_script(self.target, 'import', CONGO_PKI_BUNDLE=self.bundle, CONGO_PKI_CODE=code).returncode, 1)
         self.assertEqual((self.target / 'congonet-ca.key').read_bytes(), b'cle deja la')
         self.assertEqual(sorted(path.name for path in self.target.iterdir()), ['congonet-ca.key'])
 
@@ -97,14 +97,14 @@ class CopiedFileTests(Base):
         sealed = bytearray(self.bundle.read_bytes())
         sealed[-5] ^= 1
         self.bundle.write_bytes(bytes(sealed))
-        self.assertNotEqual(self.run_script(self.target, 'import', WANET_PKI_BUNDLE=self.bundle, WANET_PKI_CODE=code).returncode, 0)
+        self.assertNotEqual(self.run_script(self.target, 'import', CONGO_PKI_BUNDLE=self.bundle, CONGO_PKI_CODE=code).returncode, 0)
         self.assertFalse(self.target.exists())
 
     def test_nothing_is_attempted_without_a_request(self):
         self.assertEqual(self.run_script(self.target, 'import', '--check').returncode, 1)
-        result = self.run_script(self.target, 'import', WANET_PKI_CODE='AAAAA-AAAAA-AAAAA-AAAAA')
+        result = self.run_script(self.target, 'import', CONGO_PKI_CODE='AAAAA-AAAAA-AAAAA-AAAAA')
         self.assertEqual(result.returncode, 1)
-        self.assertIn('WANET_PKI_FROM', result.stderr)
+        self.assertIn('CONGO_PKI_FROM', result.stderr)
 
     def test_export_refuses_the_project_folder(self):
         result = self.run_script(self.origin, 'export', str(ROOT / 'CongoNet-PKI.enc'))
@@ -116,9 +116,9 @@ class CopiedFileTests(Base):
         self.assertEqual(first.returncode, 0, first.stderr)
         code = (self.origin / 'code-installation.txt').read_text().strip()
         self.assertRegex(code, CODE_FORMAT)
-        self.assertIn(f'WANET_PKI_FROM=192.0.2.7 WANET_PKI_CODE={code} bash', first.stdout)
+        self.assertIn(f'CONGO_PKI_FROM=192.0.2.7 CONGO_PKI_CODE={code} bash', first.stdout)
         second = self.run_script(self.origin, 'command', '192.0.2.7', '8443')
-        self.assertIn(f'WANET_PKI_FROM=192.0.2.7:8443 WANET_PKI_CODE={code} bash', second.stdout)
+        self.assertIn(f'CONGO_PKI_FROM=192.0.2.7:8443 CONGO_PKI_CODE={code} bash', second.stdout)
 
 
 class NetworkTests(Base):
@@ -126,8 +126,8 @@ class NetworkTests(Base):
 
     def setUp(self):
         super().setUp()
-        self.saved = wanet_pki.PKI
-        wanet_pki.PKI = self.origin
+        self.saved = congo_pki.PKI
+        congo_pki.PKI = self.origin
         key = ec.generate_private_key(ec.SECP256R1())
         name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'essai')])
         now = datetime.now(timezone.utc)
@@ -147,35 +147,35 @@ class NetworkTests(Base):
     def tearDown(self):
         self.server.shutdown()
         self.server.server_close()
-        wanet_pki.PKI = self.saved
+        congo_pki.PKI = self.saved
         super().tearDown()
 
     def test_new_machine_receives_the_certificates_with_the_code(self):
-        code = wanet_pki.pretty(wanet_pki.ensure_code())
-        self.assertEqual(self.run_script(self.target, 'import', '--check', WANET_PKI_FROM=self.address).returncode, 0)
-        result = self.run_script(self.target, 'import', WANET_PKI_FROM=self.address, WANET_PKI_CODE=code)
+        code = congo_pki.pretty(congo_pki.ensure_code())
+        self.assertEqual(self.run_script(self.target, 'import', '--check', CONGO_PKI_FROM=self.address).returncode, 0)
+        result = self.run_script(self.target, 'import', CONGO_PKI_FROM=self.address, CONGO_PKI_CODE=code)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_same_certificates()
 
     def test_wrong_code_gets_nothing_from_the_server(self):
-        wanet_pki.ensure_code()
-        with self.assertRaises(wanet_pki.WrongCode):
-            wanet_pki.fetch(self.address, 'AAAAA-AAAAA-AAAAA-AAAAA')
-        result = self.run_script(self.target, 'import', WANET_PKI_FROM=self.address, WANET_PKI_CODE='AAAAA-AAAAA-AAAAA-AAAAA')
+        congo_pki.ensure_code()
+        with self.assertRaises(congo_pki.WrongCode):
+            congo_pki.fetch(self.address, 'AAAAA-AAAAA-AAAAA-AAAAA')
+        result = self.run_script(self.target, 'import', CONGO_PKI_FROM=self.address, CONGO_PKI_CODE='AAAAA-AAAAA-AAAAA-AAAAA')
         self.assertEqual(result.returncode, 2)
         self.assertFalse(self.target.exists())
 
     def test_server_gives_nothing_before_a_code_exists(self):
         self.assertFalse((self.origin / 'code-installation.txt').exists())
-        for proof in ('', 'Bearer ', 'Bearer ' + wanet_pki.transfer_token('')):
-            self.assertIsNone(wanet_pki.sealed_for(proof))
-        with self.assertRaises(wanet_pki.WrongCode):
-            wanet_pki.fetch(self.address, '')
+        for proof in ('', 'Bearer ', 'Bearer ' + congo_pki.transfer_token('')):
+            self.assertIsNone(congo_pki.sealed_for(proof))
+        with self.assertRaises(congo_pki.WrongCode):
+            congo_pki.fetch(self.address, '')
 
     def test_unreachable_origin_is_reported(self):
         self.server.shutdown()
         self.server.server_close()
-        result = self.run_script(self.target, 'import', WANET_PKI_FROM=self.address, WANET_PKI_CODE='AAAAA-AAAAA-AAAAA-AAAAA')
+        result = self.run_script(self.target, 'import', CONGO_PKI_FROM=self.address, CONGO_PKI_CODE='AAAAA-AAAAA-AAAAA-AAAAA')
         self.assertEqual(result.returncode, 1)
         self.assertIn('injoignable', result.stderr)
         self.assertFalse(self.target.exists())

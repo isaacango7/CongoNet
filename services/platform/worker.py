@@ -4,7 +4,7 @@ import subprocess
 import sys
 import threading
 import time
-from wanet_config import index_path
+from congo_config import index_path
 from . import store as s
 
 
@@ -13,7 +13,7 @@ def process_queue():
         jobs = connection.execute('SELECT * FROM crawl_queue').fetchall()
     if not jobs:
         return 0
-    result = subprocess.run([sys.executable, str(s.ROOT / 'wanetbot.py')], cwd=s.ROOT,
+    result = subprocess.run([sys.executable, str(s.ROOT / 'congobot.py')], cwd=s.ROOT,
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
     if result.returncode != 0:
         print(json.dumps({'service':'worker','event':'index.retry','exit_code':result.returncode}))
@@ -47,4 +47,4 @@ def run():
 
 
 def start_worker():
-    threading.Thread(target=run, name='wanet-background', daemon=True).start()
+    threading.Thread(target=run, name='congo-background', daemon=True).start()

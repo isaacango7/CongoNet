@@ -24,8 +24,8 @@
       h('section', { class: 'login-card' },
         h('img', { src: '/favicon.svg', alt: '', class: 'login-logo' }),
         h('h2', { text: 'CongoChat' }),
-        h('p', { class: 'muted', text: message || 'Connectez-vous avec votre compte Wanet pour retrouver vos discussions.' }),
-        h('button', { class: 'btn big', type: 'button', text: 'Se connecter avec Wanet Compte', onclick: () => CC.beginLogin().catch(CC.fail) }),
+        h('p', { class: 'muted', text: message || 'Connectez-vous avec votre compte congolais pour retrouver vos discussions.' }),
+        h('button', { class: 'btn big', type: 'button', text: 'Se connecter avec Compte Congolais', onclick: () => CC.beginLogin().catch(CC.fail) }),
         CC.native ? null : h('a', { class: 'link', href: '/download', text: 'Télécharger CongoChat pour Android et Mac' }))));
   };
 
@@ -203,7 +203,7 @@
             : filter === 'unread' ? CC.empty('checks', 'Tout est lu', 'Vous n’avez aucun message en attente.')
               : filter === 'archived' ? CC.empty('archive', 'Aucune discussion archivée')
                 : filter === 'groups' ? CC.empty('users', 'Aucun groupe', 'Réunissez famille, amis ou collègues dans une même discussion.', h('button', { class: 'btn', type: 'button', text: 'Créer un groupe', onclick: () => CC.openNewGroup() }))
-                  : CC.empty('chat', 'Aucune discussion', 'Trouvez une personne par son nom ou son identifiant Wanet pour lui écrire.', h('button', { class: 'btn', type: 'button', text: 'Nouvelle discussion', onclick: () => CC.openNewChat() })));
+                  : CC.empty('chat', 'Aucune discussion', 'Trouvez une personne par son nom ou son identifiant congolais pour lui écrire.', h('button', { class: 'btn', type: 'button', text: 'Nouvelle discussion', onclick: () => CC.openNewChat() })));
         }
         const top = list.scrollTop;
         list.replaceChildren(...nodes);

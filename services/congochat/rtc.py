@@ -31,10 +31,10 @@ def exchange(user,data):
         rows=c.execute('SELECT id,payload FROM congochat_signals WHERE call_id=? AND sender_id<>? AND id>? ORDER BY id LIMIT 100',(cid,user,cursor)).fetchall()
         # TURN is optional on a shared LAN. Only a locally operated relay is configured.
         ice=[]
-        url=os.environ.get('WANET_TURN_URL','')
+        url=os.environ.get('CONGO_TURN_URL','')
         if url.startswith(('turn:','turns:')):
             import hashlib,hmac,base64
-            secret=os.environ.get('WANET_TURN_SECRET','')
+            secret=os.environ.get('CONGO_TURN_SECRET','')
             if secret:
                 username=str(s.now()+3600)+':'+user
                 credential=base64.b64encode(hmac.new(secret.encode(),username.encode(),hashlib.sha1).digest()).decode()

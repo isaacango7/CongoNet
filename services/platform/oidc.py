@@ -1,4 +1,4 @@
-"""Wanet OpenID Connect provider: Authorization Code + PKCE for registered clients."""
+"""CongoNet OpenID Connect provider: Authorization Code + PKCE for registered clients."""
 import base64
 import hashlib
 import html
@@ -12,11 +12,11 @@ from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-from wanet_config import PKI
+from congo_config import PKI
 from . import store as s
 from .http import COOKIE, cookie, cookies, origin, read_json, respond
 
-ISSUER = 'https://auth.wanet.com'
+ISSUER = 'https://auth.congo.cd'
 ACCESS_SECONDS = 600
 REFRESH_SECONDS = 30 * 86400
 ALLOWED_SCOPES = {'openid', 'profile', 'email', 'offline_access'}
@@ -27,7 +27,7 @@ def b64(value):
 
 
 def key_path():
-    return os.environ.get('WANET_OIDC_KEY', str(PKI / 'wanet-oidc-signing.pem'))
+    return os.environ.get('CONGO_OIDC_KEY', str(PKI / 'congo-oidc-signing.pem'))
 
 
 def private_key():
@@ -98,23 +98,23 @@ def get_client(client_id, redirect_uri):
 
 
 def html_page(title, content):
-    body = f'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)} · Wanet</title><link rel="stylesheet" href="/oauth.css"></head><body><main><div class="brand">Wanet<span>Account</span></div>{content}<p id="message" role="status"></p></main><script src="/oauth.js"></script></body></html>'''
+    body = f'''<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)} · CongoNet</title><link rel="stylesheet" href="/oauth.css"></head><body><main><div class="brand">CongoNet<span>Account</span></div>{content}<p id="message" role="status"></p></main><script src="/oauth.js"></script></body></html>'''
     return body
 
 
 def render_login(next_url):
     safe_next = html.escape(next_url, quote=True)
-    return html_page('Connexion', f'''<section><p class="eyebrow">IDENTITÉ WANET</p><h1>Se connecter</h1><p>Connectez-vous pour autoriser cette application.</p><form id="login" data-next="{safe_next}"><label>Identifiant Wanet<input name="username" autocomplete="username" required></label><label>Mot de passe<input type="password" name="password" autocomplete="current-password" required></label><button>Continuer</button></form></section>''')
+    return html_page('Connexion', f'''<section><p class="eyebrow">IDENTITÉ CONGO</p><h1>Se connecter</h1><p>Connectez-vous pour autoriser cette application.</p><form id="login" data-next="{safe_next}"><label>Identifiant congolais<input name="username" autocomplete="username" required></label><label>Mot de passe<input type="password" name="password" autocomplete="current-password" required></label><button>Continuer</button></form></section>''')
 
 
 def render_consent(client, scopes, request_id, accounts, dev):
     account = s.public_user(s.current(dev))
-    visible = {'profile': 'Nom et identité Wanet', 'email': 'Adresse Wanet', 'openid': 'Identifiant Wanet', 'offline_access': 'Session persistante'}
+    visible = {'profile': 'Nom et identité congolaise', 'email': 'Adresse congo.cd', 'openid': 'Identifiant congolais', 'offline_access': 'Session persistante'}
     items = ''.join(f'<li>{html.escape(visible[scope])}</li>' for scope in sorted(scopes) if scope in visible)
     switcher = ''
     if len(accounts) > 1:
         switcher = '<label>Compte <select id="account">' + ''.join(f'<option value="{html.escape(a["session_id"], quote=True)}"{" selected" if a["session_id"] == s.current(dev)["id"] else ""}>{html.escape(a["first_name"]+" "+a["last_name"]+" · "+a["email"])}</option>' for a in accounts) + '</select></label>'
-    return html_page('Autorisation', f'''<section><p class="eyebrow">AUTORISATION</p><h1>{html.escape(client['display_name'])}</h1><p>Cette application demande l’accès à votre compte Wanet :</p><ul>{items}</ul><p class="identity">{html.escape(account['first_name']+' '+account['last_name'])} · {html.escape(account['email'])}</p>{switcher}<div class="actions"><button id="approve" data-request="{html.escape(request_id, quote=True)}">Continuer</button><button class="secondary" id="deny" data-request="{html.escape(request_id, quote=True)}">Annuler</button></div></section>''')
+    return html_page('Autorisation', f'''<section><p class="eyebrow">AUTORISATION</p><h1>{html.escape(client['display_name'])}</h1><p>Cette application demande l’accès à votre compte congolais :</p><ul>{items}</ul><p class="identity">{html.escape(account['first_name']+' '+account['last_name'])} · {html.escape(account['email'])}</p>{switcher}<div class="actions"><button id="approve" data-request="{html.escape(request_id, quote=True)}">Continuer</button><button class="secondary" id="deny" data-request="{html.escape(request_id, quote=True)}">Annuler</button></div></section>''')
 
 
 def redirect_with(uri, params):
@@ -148,7 +148,7 @@ def issue_tokens(client_id, user_id, session_id, scopes, nonce=''):
         row = connection.execute('SELECT username,first_name,last_name FROM users WHERE id=?', (user_id,)).fetchone()
         session = s.valid_session(connection, session_id)
     if not row or not session:
-        raise s.Problem('La session Wanet a été révoquée.', 401)
+        raise s.Problem('La session congolaise a été révoquée.', 401)
     now = s.now()
     claims = {'iss': ISSUER, 'sub': user_id, 'aud': client_id, 'iat': now, 'exp': now + ACCESS_SECONDS, 'sid': session_id, 'scope': ' '.join(scopes)}
     access = sign(claims)
@@ -157,7 +157,7 @@ def issue_tokens(client_id, user_id, session_id, scopes, nonce=''):
         identity = dict(claims, auth_time=session['created_at'])
         if nonce: identity['nonce'] = nonce
         if 'profile' in scopes: identity.update(name=row['first_name'] + ' ' + row['last_name'], given_name=row['first_name'], family_name=row['last_name'], preferred_username=row['username'])
-        if 'email' in scopes: identity.update(email=row['username'] + '@wanet.com', email_verified=True)
+        if 'email' in scopes: identity.update(email=row['username'] + '@congo.cd', email_verified=True)
         result['id_token'] = sign(identity)
     if 'offline_access' in scopes:
         refresh = secrets.token_urlsafe(48)
@@ -169,7 +169,7 @@ def issue_tokens(client_id, user_id, session_id, scopes, nonce=''):
 
 def handle(handler):
     host = handler.headers.get('Host', '').split(':')[0].lower()
-    if host != 'auth.wanet.com': return False
+    if host != 'auth.congo.cd': return False
     parsed = urlsplit(handler.path)
     path, query = parsed.path, parse_qs(parsed.query)
     try:
@@ -216,7 +216,7 @@ def handle(handler):
             if handler.headers.get('Origin') != origin(host) or not s.hmac.compare_digest(handler.headers.get('X-CSRF-Token','').encode(), (dev or {}).get('csrf','').encode()): raise s.Problem('Vérification de sécurité échouée.', 403)
             if path == '/oauth/login':
                 s.limit('oidc-login:' + handler.client_address[0], 20)
-                token = s.login(dev, data, handler.headers.get('User-Agent','Wanet Browser'))
+                token = s.login(dev, data, handler.headers.get('User-Agent','CongoNet Browser'))
                 respond(handler, {'ok':True}, set_cookies=[cookie(token)]); return True
             session = s.current(dev)
             if path == '/oauth/switch':
@@ -250,7 +250,7 @@ def handle(handler):
                 with s.db(True) as connection:
                     row = connection.execute('SELECT * FROM oidc_codes WHERE code_hash=? AND client_id=? AND redirect_uri=? AND used_at IS NULL AND expires_at>?', (s.digest(form.get('code','')),client_id,form.get('redirect_uri',''),s.now())).fetchone()
                     if not row or not s.hmac.compare_digest(row['code_challenge'], challenge): raise s.Problem('Code invalide ou PKCE refusé.', 400)
-                    if not s.valid_session(connection,row['session_id']): raise s.Problem('Session Wanet révoquée.', 401)
+                    if not s.valid_session(connection,row['session_id']): raise s.Problem('Session congolaise révoquée.', 401)
                     connection.execute('UPDATE oidc_codes SET used_at=? WHERE code_hash=? AND used_at IS NULL', (s.now(),row['code_hash']))
                 result = issue_tokens(client_id, row['user_id'], row['session_id'], row['scopes'].split(), row['nonce'])
                 respond(handler, result); return True
@@ -281,7 +281,7 @@ def handle(handler):
             data = {'sub':claims['sub']}
             scopes = set(claims.get('scope','').split())
             if 'profile' in scopes: data.update(name=user['first_name']+' '+user['last_name'],given_name=user['first_name'],family_name=user['last_name'],preferred_username=user['username'])
-            if 'email' in scopes: data.update(email=user['username']+'@wanet.com',email_verified=True)
+            if 'email' in scopes: data.update(email=user['username']+'@congo.cd',email_verified=True)
             respond(handler, data); return True
         if handler.command == 'POST' and path == '/oauth/revoke':
             form = request_body(handler)

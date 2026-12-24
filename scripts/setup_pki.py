@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """Prépare les certificats CongoNet sans jamais écraser une clé existante.
 
-- Ancien dossier WanetLinkPKI présent et nouveau dossier absent : l'autorité et
-  la clé OIDC sont reprises (copiées), l'ancien dossier reste intact.
 - Autorité de certification absente : une nouvelle autorité est créée.
 - Certificat serveur absent, ou ne couvrant pas tous les domaines : il est
-  (ré)émis par l'autorité présente ; l'ancien est gardé en « .ancien ».
+  (ré)émis par l'autorité présente ; le précédent est gardé en « .ancien ».
 - Clé de signature OIDC absente : elle est créée.
 
 Les clés privées restent dans le dossier PKI (0600), hors du dépôt.
@@ -21,14 +19,12 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from wanet_config import PKI
+from congo_config import PKI
 
 CA_KEY, CA_CERT = PKI / 'congonet-ca.key', PKI / 'congonet-ca.crt'
-SERVER_KEY, SERVER_CERT = PKI / 'wanet-platform.key', PKI / 'wanet-platform.crt'
-OIDC_KEY = Path(os.environ.get('WANET_OIDC_KEY', str(PKI / 'wanet-oidc-signing.pem')))
-# Les anciens noms restent couverts : ils redirigent vers les nouveaux.
-DOMAINS = ['wanet.com', '*.wanet.com', 'congonet.com', '*.congonet.com', 'wanetlink.com', '*.wanetlink.com']
-LEGACY = PKI.parent / 'WanetLinkPKI'
+SERVER_KEY, SERVER_CERT = PKI / 'congo-platform.key', PKI / 'congo-platform.crt'
+OIDC_KEY = Path(os.environ.get('CONGO_OIDC_KEY', str(PKI / 'congo-oidc-signing.pem')))
+DOMAINS = ['congo.cd', '*.congo.cd', 'congonet.cd', '*.congonet.cd']
 
 
 def write(path, data, private=False):
@@ -65,8 +61,8 @@ def create_ca():
 def create_server(ca_key, ca_certificate):
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     name = x509.Name([x509.NameAttribute(NameOID.COUNTRY_NAME, 'CD'),
-                      x509.NameAttribute(NameOID.ORGANIZATION_NAME, 'Wanet'),
-                      x509.NameAttribute(NameOID.COMMON_NAME, 'wanet.com')])
+                      x509.NameAttribute(NameOID.ORGANIZATION_NAME, 'CongoNet'),
+                      x509.NameAttribute(NameOID.COMMON_NAME, 'congo.cd')])
     now = datetime.now(timezone.utc)
     # 820 jours : les appareils Apple refusent les certificats serveur de plus de 825 jours.
     certificate = (x509.CertificateBuilder().subject_name(name).issuer_name(ca_certificate.subject)
@@ -84,18 +80,6 @@ def create_server(ca_key, ca_certificate):
     write(SERVER_CERT, certificate.public_bytes(serialization.Encoding.PEM))
 
 
-def adopt_legacy():
-    """Reprend l'autorité de l'ancien réseau pour que les applications installées restent valides."""
-    if CA_CERT.exists() or not (LEGACY / 'wanetlink-ca.crt').exists() or not (LEGACY / 'wanetlink-ca.key').exists():
-        return
-    write(CA_KEY, (LEGACY / 'wanetlink-ca.key').read_bytes(), private=True)
-    write(CA_CERT, (LEGACY / 'wanetlink-ca.crt').read_bytes())
-    old_oidc = LEGACY / 'wanet-oidc-signing.pem'
-    if old_oidc.exists() and not OIDC_KEY.exists():
-        write(OIDC_KEY, old_oidc.read_bytes(), private=True)
-    print(f'Autorité reprise de {LEGACY} (dossier d’origine conservé).')
-
-
 def covers_all_domains():
     certificate = x509.load_pem_x509_certificate(SERVER_CERT.read_bytes())
     try:
@@ -108,7 +92,6 @@ def covers_all_domains():
 def main():
     PKI.mkdir(parents=True, exist_ok=True, mode=0o700)
     new_ca = False
-    adopt_legacy()
     if SERVER_KEY.exists() != SERVER_CERT.exists():
         raise SystemExit(f'Certificat serveur incomplet dans {PKI} : conserver ou retirer la paire .key/.crt.')
     if SERVER_CERT.exists() and not covers_all_domains() and CA_CERT.exists() and CA_KEY.exists():
@@ -136,8 +119,8 @@ def main():
     if new_ca:
         print('')
         print('ATTENTION : cette autorité est nouvelle. Les applications déjà compilées')
-        print('(CongoChat, Wanet Search) font confiance à l’autorité du serveur d’origine.')
-        print('Pour reprendre ses certificats : sur le serveur d’origine, « ./wanet code »')
+        print('(CongoChat, CongoSearch) font confiance à l’autorité du serveur d’origine.')
+        print('Pour reprendre ses certificats : sur le serveur d’origine, « ./congo code »')
         print('affiche la commande d’installation avec son code. Ici, renommer d’abord')
         print(f'le dossier {PKI}, puis lancer cette commande.')
 

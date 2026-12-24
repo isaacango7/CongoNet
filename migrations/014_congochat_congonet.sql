@@ -1,4 +1,4 @@
--- FreeChat devient CongoChat ; WanetLink devient CongoNet.
+-- FreeChat devient CongoChat ; CongoNet devient CongoNet.
 ALTER TABLE freechat_tokens RENAME TO congochat_tokens;
 ALTER TABLE freechat_threads RENAME TO congochat_threads;
 ALTER TABLE freechat_members RENAME TO congochat_members;
@@ -17,8 +17,8 @@ ALTER TABLE freechat_post_likes RENAME TO congochat_post_likes;
 ALTER TABLE freechat_post_comments RENAME TO congochat_post_comments;
 UPDATE congochat_profiles SET about='Disponible sur CongoChat' WHERE about='Disponible sur FreeChat';
 -- Les fichiers gardent leur nom ; seul le dossier change (voir media_file dans services/congochat/store.py).
-DELETE FROM services WHERE system=1 AND domain IN ('wanetlink.com','www.wanetlink.com','freechat.wanet.com');
-UPDATE oidc_clients SET client_id='congochat.web',display_name='CongoChat',redirect_uris='["https://congochat.wanet.com/oauth/callback"]' WHERE client_id='freechat.web';
+DELETE FROM services WHERE system=1 AND domain IN ('congonet.cd','www.congonet.cd','congochat.congo.cd');
+UPDATE oidc_clients SET client_id='congochat.web',display_name='CongoChat',redirect_uris='["https://congochat.congo.cd/oauth/callback"]' WHERE client_id='freechat.web';
 UPDATE oidc_requests SET client_id='congochat.web' WHERE client_id='freechat.web';
 UPDATE oidc_codes SET client_id='congochat.web' WHERE client_id='freechat.web';
 UPDATE oidc_refresh_tokens SET client_id='congochat.web' WHERE client_id='freechat.web';

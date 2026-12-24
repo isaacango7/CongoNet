@@ -3,7 +3,7 @@
 <plist version="1.0"><dict>
   <key>CFBundleDevelopmentRegion</key><string>fr</string>
   <key>CFBundleExecutable</key><string>CongoChat</string>
-  <key>CFBundleIdentifier</key><string>com.wanet.congochat.desktop</string>
+  <key>CFBundleIdentifier</key><string>cd.congo.congochat.desktop</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>CongoChat</string>
   <key>CFBundleDisplayName</key><string>CongoChat</string>

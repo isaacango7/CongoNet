@@ -1,0 +1,33 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		A10000000000000000000001 = {isa = PBXBuildFile; fileRef = A10000000000000000000002; };
+		A10000000000000000000036 = {isa = PBXBuildFile; fileRef = A10000000000000000000037; };
+		A10000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/CongoSearch/BrowserApp.swift; sourceTree = "<group>"; };
+		A10000000000000000000037 = {isa = PBXFileReference; lastKnownFileType = text; path = Resources/congonet_ca.crt; sourceTree = "<group>"; };
+		A10000000000000000000003 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "CongoSearch iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000004 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "CongoSearch macOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000005 = {isa = PBXGroup; children = (A10000000000000000000002, A10000000000000000000037, A10000000000000000000006, A10000000000000000000007,); sourceTree = "<group>"; };
+		A10000000000000000000006 = {isa = PBXGroup; name = Products; children = (A10000000000000000000003, A10000000000000000000004,); sourceTree = "<group>"; };
+		A10000000000000000000007 = {isa = PBXGroup; name = CongoSearch; children = (); sourceTree = "<group>"; };
+		A10000000000000000000008 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001,); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000009 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000010 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000036,); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000011 = {isa = PBXNativeTarget; buildConfigurationList = A10000000000000000000021; buildPhases = (A10000000000000000000008, A10000000000000000000009, A10000000000000000000010,); buildRules = (); dependencies = (); name = "CongoSearch iOS"; productName = "CongoSearch iOS"; productReference = A10000000000000000000003; productType = "com.apple.product-type.application"; };
+		A10000000000000000000012 = {isa = PBXNativeTarget; buildConfigurationList = A10000000000000000000022; buildPhases = (A10000000000000000000008, A10000000000000000000009, A10000000000000000000010,); buildRules = (); dependencies = (); name = "CongoSearch macOS"; productName = "CongoSearch macOS"; productReference = A10000000000000000000004; productType = "com.apple.product-type.application"; };
+		A10000000000000000000013 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600;}; buildConfigurationList = A10000000000000000000020; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base,); mainGroup = A10000000000000000000005; productRefGroup = A10000000000000000000006; projectDirPath = ""; projectRoot = ""; targets = (A10000000000000000000011, A10000000000000000000012,); };
+		A10000000000000000000020 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000030, A10000000000000000000031,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A10000000000000000000021 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000032, A10000000000000000000033,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A10000000000000000000022 = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000034, A10000000000000000000035,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A10000000000000000000030 = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 17.2; MACOSX_DEPLOYMENT_TARGET = 11.3; SWIFT_VERSION = 5.9; }; name = Debug; };
+		A10000000000000000000031 = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 17.2; MACOSX_DEPLOYMENT_TARGET = 11.3; SWIFT_VERSION = 5.9; }; name = Release; };
+		A10000000000000000000032 = {isa = XCBuildConfiguration; buildSettings = {GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "CongoSearch"; PRODUCT_BUNDLE_IDENTIFIER = cd.congo.search.ios; PRODUCT_NAME = "CongoSearch iOS"; SDKROOT = iphoneos; TARGETED_DEVICE_FAMILY = "1,2"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_VERSION = 5.9; IPHONEOS_DEPLOYMENT_TARGET = 17.2; }; name = Debug; };
+		A10000000000000000000033 = {isa = XCBuildConfiguration; buildSettings = {GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "CongoSearch"; PRODUCT_BUNDLE_IDENTIFIER = cd.congo.search.ios; PRODUCT_NAME = "CongoSearch iOS"; SDKROOT = iphoneos; TARGETED_DEVICE_FAMILY = "1,2"; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; SWIFT_VERSION = 5.9; IPHONEOS_DEPLOYMENT_TARGET = 17.2; }; name = Release; };
+		A10000000000000000000034 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_ENTITLEMENTS = CongoSearch-macOS.entitlements; ENABLE_APP_SANDBOX = YES; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "CongoSearch"; PRODUCT_BUNDLE_IDENTIFIER = cd.congo.search.macos; PRODUCT_NAME = "CongoSearch macOS"; SDKROOT = macosx; SUPPORTED_PLATFORMS = macosx; SWIFT_VERSION = 5.9; MACOSX_DEPLOYMENT_TARGET = 11.3; }; name = Debug; };
+		A10000000000000000000035 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_ENTITLEMENTS = CongoSearch-macOS.entitlements; ENABLE_APP_SANDBOX = YES; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "CongoSearch"; PRODUCT_BUNDLE_IDENTIFIER = cd.congo.search.macos; PRODUCT_NAME = "CongoSearch macOS"; SDKROOT = macosx; SUPPORTED_PLATFORMS = macosx; SWIFT_VERSION = 5.9; MACOSX_DEPLOYMENT_TARGET = 11.3; }; name = Release; };
+	};
+	rootObject = A10000000000000000000013;
+}

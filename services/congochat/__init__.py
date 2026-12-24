@@ -1,1 +1,1 @@
-"""CongoChat: local Wanet messenger and temporary delivery queue."""
+"""CongoChat: local CongoNet messenger and temporary delivery queue."""

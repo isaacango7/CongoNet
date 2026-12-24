@@ -144,14 +144,14 @@
   CC.beginLogin = async () => {
     const verifier = random();
     sessionStorage.setItem('cc-verifier', verifier);
-    location.href = `https://compte.wanet.com${location.port ? ':' + location.port : ''}/authorize?audience=congochat.wanet.com&challenge=${await sha256(verifier)}&state=${await sha256(verifier + ':state')}`;
+    location.href = `https://compte.congo.cd${location.port ? ':' + location.port : ''}/authorize?audience=congochat.congo.cd&challenge=${await sha256(verifier)}&state=${await sha256(verifier + ':state')}`;
   };
   async function finishLogin() {
     const q = new URLSearchParams(location.search), code = q.get('code'), got = q.get('state');
     if (!code && !got) return;
     const verifier = sessionStorage.getItem('cc-verifier');
     history.replaceState(null, '', '/' + location.hash);
-    if (!verifier || !got || got !== await sha256(verifier + ':state')) throw new Error('La connexion Wanet n’a pas pu être vérifiée. Recommencez.');
+    if (!verifier || !got || got !== await sha256(verifier + ':state')) throw new Error('La connexion congolaise n’a pas pu être vérifiée. Recommencez.');
     const result = await api('/api/token', { code, verifier });
     sessionStorage.removeItem('cc-verifier');
     state.token = result.token;
@@ -260,7 +260,7 @@
   // ------------------------------------------------------------------ personnes, noms, temps
   const TINTS = ['#0A66D8', '#D9480F', '#0E8F6E', '#A9328F', '#C2410C', '#1D7A9C', '#6D49C9', '#B4274B', '#4D7C0F', '#B7791F'];
   CC.tint = id => { let n = 0; for (const ch of String(id)) n = (n * 31 + ch.charCodeAt(0)) >>> 0; return TINTS[n % TINTS.length]; };
-  CC.nameOf = p => !p ? 'Compte Wanet' : p.display_name || [p.first_name, p.last_name].filter(Boolean).join(' ') || p.username || 'Compte Wanet';
+  CC.nameOf = p => !p ? 'Compte Congolais' : p.display_name || [p.first_name, p.last_name].filter(Boolean).join(' ') || p.username || 'Compte Congolais';
   CC.firstName = p => CC.nameOf(p).split(' ')[0];
   CC.me = () => state.user || {};
   CC.isMe = id => !!state.user && id === state.user.id;

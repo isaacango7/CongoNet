@@ -1,12 +1,12 @@
 # CongoChat pour Android
 
 L'application Android est une **coquille** : un WebView plein écran sur
-`https://congochat.wanet.com/` et quelques services natifs pour ce qu'une page
+`https://congochat.congo.cd/` et quelques services natifs pour ce qu'une page
 web ne peut pas faire seule. Toute l'interface vit dans `sites/chat/`.
 
-- Identifiant : `com.wanet.congochat` — Android 9 (API 28) et plus, cible API 35.
+- Identifiant : `cd.congo.congochat` — Android 9 (API 28) et plus, cible API 35.
 - Sources : `mobile/congochat/app/src/main/` (Java, sans AndroidX ni Gradle).
-- Confiance TLS : uniquement l'autorité CongoNet (`res/raw/wanet_ca.crt`), pour
+- Confiance TLS : uniquement l'autorité CongoNet (`res/raw/congonet_ca.crt`), pour
   le WebView comme pour les requêtes natives.
 
 ## Construire
@@ -19,7 +19,7 @@ Le script copie `~/CongoNetPKI/congonet-ca.crt` dans l'application, compile
 (aapt2 → javac → D8), aligne, signe, vérifie, puis écrit `dist/CongoChat.apk`,
 `dist/CongoChat.apk.sha256` et `dist/CongoChat.version`. Les chemins des outils
 se surchargent par variables d'environnement (`ANDROID_BUILD_TOOLS`,
-`ANDROID_JAR`, `JAVA_HOME`, `WANET_PKI`, `CONGOCHAT_KEYSTORE`…, voir l'en-tête
+`ANDROID_JAR`, `JAVA_HOME`, `CONGO_PKI`, `CONGOCHAT_KEYSTORE`…, voir l'en-tête
 du script). `CONGOCHAT_DEBUG=1` produit un APK débogable (inspection du WebView
 par `chrome://inspect`) : à ne jamais diffuser.
 
@@ -41,13 +41,13 @@ Une mise à jour doit être signée avec la même clé, sinon Android la refuse.
 | `Api` | Jeton de session chiffré (AndroidKeyStore) et requêtes HTTPS |
 | `BootReceiver` | Relance l'écoute au démarrage du téléphone |
 
-Seuls `congochat.wanet.com` et `compte.wanet.com` (connexion) s'ouvrent dans
+Seuls `congochat.congo.cd` et `compte.congo.cd` (connexion) s'ouvrent dans
 l'application ; tout autre lien part dans le navigateur du téléphone.
 
 ## Pont `window.CongoChatNative` (web → natif)
 
 Chaque méthode ne fait rien si la page principale affichée n'est pas
-`https://congochat.wanet.com` (le pont est aussi visible de `compte.wanet.com`).
+`https://congochat.congo.cd` (le pont est aussi visible de `compte.congo.cd`).
 
 | Méthode | Effet |
 | --- | --- |

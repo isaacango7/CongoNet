@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Seule l'autorité de certification CongoNet (res/raw/wanet_ca.crt, copiée par scripts/build_congochat.sh)
+<!-- Seule l'autorité de certification CongoNet (res/raw/congonet_ca.crt, copiée par scripts/build_congochat.sh)
      est reconnue, pour le WebView comme pour HttpsURLConnection. Jamais de trafic en clair. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
-            <certificates src="@raw/wanet_ca" />
+            <certificates src="@raw/congonet_ca" />
         </trust-anchors>
     </base-config>
 </network-security-config>

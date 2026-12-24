@@ -19,7 +19,7 @@
   // ------------------------------------------------------------------ choisir des personnes
   function peoplePicker(options) {
     const selected = new Map();
-    const input = h('input', { class: 'search-input', type: 'search', placeholder: 'Nom ou identifiant Wanet', 'aria-label': 'Rechercher une personne', autocomplete: 'off' });
+    const input = h('input', { class: 'search-input', type: 'search', placeholder: 'Nom ou identifiant congolais', 'aria-label': 'Rechercher une personne', autocomplete: 'off' });
     const chips = h('div', { class: 'picked', hidden: true }), list = h('div', { class: 'rows' });
     const confirm = options.multiple ? h('button', { class: 'btn', type: 'button', text: options.action || 'Continuer', disabled: true, onclick: () => options.onDone([...selected.values()]) }) : null;
     let timer = 0, token = 0;
@@ -42,8 +42,8 @@
           trail: options.multiple ? h('i', { class: 'tick-box' + (selected.has(u.id) ? ' on' : '') }, icon('check')) : null,
           onclick: () => { if (!options.multiple) { options.onDone([u]); return; } if (selected.has(u.id)) selected.delete(u.id); else selected.set(u.id, u); paintChips(); load(); },
         })));
-        if (!users.length) nodes.push(q.length >= 2 ? CC.empty('search', 'Personne à ce nom', 'Vérifiez l’orthographe ou essayez l’identifiant Wanet exact.')
-          : CC.empty('users', 'Pas encore de contact', 'Recherchez une personne par son nom ou son identifiant Wanet pour démarrer.'));
+        if (!users.length) nodes.push(q.length >= 2 ? CC.empty('search', 'Personne à ce nom', 'Vérifiez l’orthographe ou essayez l’identifiant congolais exact.')
+          : CC.empty('users', 'Pas encore de contact', 'Recherchez une personne par son nom ou son identifiant congolais pour démarrer.'));
         list.replaceChildren(...nodes);
       } catch (error) { if (mine === token) list.replaceChildren(CC.empty('retry', 'Annuaire indisponible', error.message)); }
     }
@@ -300,7 +300,7 @@
         h('section', { class: 'card' },
           CC.row({ icon: 'user', title: CC.nameOf(me), text: 'Nom affiché à vos contacts', trail: icon('edit'), onclick: async () => { const v = await CC.prompt('Votre nom', CC.nameOf(me), { max: 80 }); if (v) save({ display_name: v }); } }),
           CC.row({ icon: 'info', title: me.about || 'Disponible sur CongoChat', text: 'Actu', trail: icon('edit'), onclick: async () => { const v = await CC.prompt('Votre actu', me.about || '', { max: 180, allowEmpty: true, placeholder: 'Disponible, au travail, en voyage…' }); if (v !== null) save({ about: v }); } }),
-          CC.row({ icon: 'lock', title: '@' + me.username, text: 'Identifiant Wanet : vos contacts vous trouvent avec ce nom' })));
+          CC.row({ icon: 'lock', title: '@' + me.username, text: 'Identifiant congolais : vos contacts vous trouvent avec ce nom' })));
     }
     paint();
     CC.on('sync', () => { if (!closed && !document.querySelector('.scrim.dialog')) paint(); });

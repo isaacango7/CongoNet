@@ -9,7 +9,7 @@ from services.platform import store as s
 from . import store as f
 from . import social, rtc
 
-HOSTS = ('congochat.wanet.com', 'chat.wanet.com')
+HOSTS = ('congochat.congo.cd', 'chat.congo.cd')
 SITE = s.ROOT / 'sites/chat'
 STATIC = {'.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
           '.webmanifest': 'application/manifest+json', '.html': 'text/html; charset=utf-8'}
@@ -135,10 +135,10 @@ def handle(h):
             web.respond(h, (SITE / 'download.html').read_bytes(), content_type=STATIC['.html'])
             return True
         if get and path == '/robots.txt':
-            web.respond(h, b'User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /callback\nSitemap: https://congochat.wanet.com/sitemap.xml\n', content_type='text/plain; charset=utf-8')
+            web.respond(h, b'User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /callback\nSitemap: https://congochat.congo.cd/sitemap.xml\n', content_type='text/plain; charset=utf-8')
             return True
         if get and path == '/sitemap.xml':
-            web.respond(h, b'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://congochat.wanet.com/</loc></url><url><loc>https://congochat.wanet.com/download</loc></url></urlset>', content_type='application/xml; charset=utf-8')
+            web.respond(h, b'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://congochat.congo.cd/</loc></url><url><loc>https://congochat.congo.cd/download</loc></url></urlset>', content_type='application/xml; charset=utf-8')
             return True
         if get and re.fullmatch(r'/[A-Za-z0-9_-]+\.(js|css|svg|png|webmanifest)', path):
             asset = SITE / path[1:]
@@ -160,9 +160,9 @@ def handle(h):
 
         # ----- contrôle d'origine puis session
         origin = h.headers.get('Origin', '')
-        expected = 'https://congochat.wanet.com'
-        if os.environ.get('WANET_WEB_PORT') and os.environ['WANET_WEB_PORT'] != '443':
-            expected += ':' + os.environ['WANET_WEB_PORT']
+        expected = 'https://congochat.congo.cd'
+        if os.environ.get('CONGO_WEB_PORT') and os.environ['CONGO_WEB_PORT'] != '443':
+            expected += ':' + os.environ['CONGO_WEB_PORT']
         if origin and origin != expected:
             raise s.Problem('Origine de requête refusée.', 403)
         if h.command == 'POST' and path == '/api/token':

@@ -83,7 +83,7 @@ def profile(c, user, viewer=None):
 
 
 def display(person):
-    return person.get('display_name') or ' '.join(x for x in (person.get('first_name'), person.get('last_name')) if x) or person.get('username') or 'Compte Wanet'
+    return person.get('display_name') or ' '.join(x for x in (person.get('first_name'), person.get('last_name')) if x) or person.get('username') or 'Compte Congolais'
 
 
 def ensure_profile(c, user):
@@ -220,11 +220,11 @@ def threads(c, user):
 
 def authenticate(token):
     if not token or len(token) > 200:
-        raise s.Problem('Connexion Wanet requise.', 401)
+        raise s.Problem('Connexion CongoNet requise.', 401)
     with s.db(True) as c:
         r = c.execute('SELECT * FROM congochat_tokens WHERE token_hash=? AND expires_at>?', (s.digest(token), s.now())).fetchone()
         if not r or not s.valid_session(c, r['session_id']):
-            raise s.Problem('Session Wanet expirée. Reconnectez-vous.', 401)
+            raise s.Problem('Session congolaise expirée. Reconnectez-vous.', 401)
         c.execute('UPDATE sessions SET last_seen=? WHERE id=?', (s.now(), r['session_id']))
         return r['user_id']
 
@@ -234,7 +234,7 @@ def exchange(data):
     verifier = s.text(data, 'verifier', 32, 128)
     with s.db(True) as c:
         row = c.execute('SELECT * FROM auth_codes WHERE code_hash=?', (s.digest(code),)).fetchone()
-        if not row or row['audience'] != 'congochat.wanet.com' or row['expires_at'] <= s.now() or not s.hmac.compare_digest(row['challenge'], s.digest(verifier)):
+        if not row or row['audience'] != 'congochat.congo.cd' or row['expires_at'] <= s.now() or not s.hmac.compare_digest(row['challenge'], s.digest(verifier)):
             raise s.Problem('Autorisation expirée ou invalide.', 403)
         session = s.valid_session(c, row['session_id'])
         if not session:
@@ -290,7 +290,7 @@ def starred(user):
 
 def users(user, text=''):
     """Annuaire : recherche de comptes par nom, ou personnes déjà en discussion."""
-    text = text.strip().lower().removesuffix('@wanet.com')
+    text = text.strip().lower().removesuffix('@congo.cd')
     with s.db() as c:
         view = View(c, user)
         if len(text) >= 2:
@@ -410,19 +410,19 @@ def check_reply(c, reply, tid):
 
 
 def resolve(c, user, data):
-    """Comptes désignés par identifiant Wanet (`usernames`) ou par identifiant interne (`user_ids`)."""
+    """Comptes désignés par identifiant congolais (`usernames`) ou par identifiant interne (`user_ids`)."""
     names, ids = data.get('usernames', []), data.get('user_ids', [])
     if not isinstance(names, list) or not isinstance(ids, list) or any(not isinstance(n, str) for n in names + ids) or not 1 <= len(names) + len(ids) <= 100:
         raise s.Problem('Choisissez entre 1 et 100 contacts.')
     found = []
     for name in names:
-        r = c.execute('SELECT id FROM users WHERE username=? COLLATE NOCASE', (name.lower().removesuffix('@wanet.com').strip(),)).fetchone()
+        r = c.execute('SELECT id FROM users WHERE username=? COLLATE NOCASE', (name.lower().removesuffix('@congo.cd').strip(),)).fetchone()
         if not r:
-            raise s.Problem('Compte Wanet introuvable : ' + name[:80], 404)
+            raise s.Problem('Compte Congolais introuvable : ' + name[:80], 404)
         found.append(r['id'])
     for value in ids:
         if not c.execute('SELECT 1 FROM users WHERE id=?', (value,)).fetchone():
-            raise s.Problem('Compte Wanet introuvable.', 404)
+            raise s.Problem('Compte Congolais introuvable.', 404)
         found.append(value)
     for other in found:
         if blocked(c, user, other):
