@@ -96,6 +96,20 @@ class LanTests(unittest.TestCase):
             congo_lan.name.cache_clear()
         self.assertTrue(congo_lan.name())
 
+    def test_sweep_finds_a_server_the_broadcast_does_not_reach(self):
+        # Partage de connexion d'un téléphone : l'annonce par diffusion ne passe pas d'un appareil à l'autre.
+        listener = socket.socket()
+        listener.bind(('127.0.0.1', 0))
+        listener.listen(8)
+        try:
+            port = listener.getsockname()[1]
+            self.assertIn(('127.0.0.1', port), congo_lan.sweep(port, timeout=0.3, own='127.0.0.2'))
+            # La machine elle-même n'est pas comptée, et rien n'est balayé hors d'un réseau local.
+            self.assertNotIn(('127.0.0.1', port), congo_lan.sweep(port, timeout=0.3, own='127.0.0.1'))
+            self.assertEqual(congo_lan.sweep(port, own='8.8.8.8'), [])
+        finally:
+            listener.close()
+
     def test_a_server_is_recognized_only_with_the_applications_authority(self):
         import datetime
         import ssl

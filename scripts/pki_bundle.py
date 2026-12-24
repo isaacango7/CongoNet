@@ -14,6 +14,9 @@ Sur une machine déjà installée, que les applications ne reconnaissent pas :
                                         code de ./congo code et remplace les certificats
   pki_bundle.py adopt DOSSIER           sans code : reprend un dossier CongoNetPKI copié du
                                         serveur d'origine (clé USB)
+Sur le serveur d'origine :
+  pki_bundle.py approve                 répond aux machines qui demandent ses certificats
+                                        (./congo accepter) : un numéro à comparer, « oui » à taper
 Sur n'importe quel serveur :
   pki_bundle.py apps                    prévient si les applications Android de dist/ ne
                                         reconnaissent pas les certificats de ce serveur
@@ -24,6 +27,12 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
+
+try:
+    import readline  # noqa: F401 -- pendant une saisie, les flèches et l'effacement corrigent au lieu d'ajouter des caractères
+except ImportError:
+    pass
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -147,6 +156,86 @@ def finish(files, source):
     print('Pour que les téléphones rejoignent cette machine, éteindre l’autre serveur : y taper  ./congo stop')
 
 
+POLL = 2  # secondes entre deux visites au serveur d'origine
+
+
+def spaced(number):
+    return number[:3] + ' ' + number[3:]
+
+
+def by_request(address):
+    """Demande les certificats au serveur d'origine et attend que son administrateur accepte."""
+    import congo_lan
+    try:
+        ticket, number, authority = congo_pki.request_certificates(address, congo_lan.name())
+    except congo_pki.Unavailable as error:
+        fail(error)
+    print('')
+    print(f'Demande envoyée au serveur d’origine {address}.')
+    print('Sur ce serveur-là, taper :   ./congo accepter')
+    print(f'et vérifier ce numéro :      {spaced(number)}')
+    print('')
+    print('En attente de sa réponse (10 minutes au plus ; Ctrl+C pour arrêter)…', flush=True)
+    deadline, failures = time.monotonic() + congo_pki.REQUEST_LIFE, 0
+    try:
+        while time.monotonic() < deadline:
+            time.sleep(POLL)
+            try:
+                files = congo_pki.collect_certificates(address, ticket, authority)
+            except congo_pki.Refused:
+                fail('demande refusée sur le serveur d’origine : rien n’a été changé.')
+            except (congo_pki.Unavailable, congo_pki.WrongCode) as error:
+                fail(error)
+            except OSError as error:
+                # Le serveur d'origine peut redémarrer pendant l'attente : la demande y est gardée.
+                failures += 1
+                if failures >= 15:
+                    fail(f'le serveur d’origine {address} ne répond plus ({error}) : rien n’a été changé.')
+                continue
+            failures = 0
+            if files:
+                print('Demande acceptée.')
+                return files
+    except KeyboardInterrupt:
+        print('')
+        fail('arrêté : rien n’a été changé.')
+    fail('pas de réponse en 10 minutes : rien n’a été changé. Recommencer, puis taper ./congo accepter sur le serveur d’origine.')
+
+
+def approve():
+    """./congo accepter : sur le serveur d'origine, répond aux machines qui demandent ses certificats."""
+    if not congo_pki.local_files():
+        fail(f'certificats incomplets dans {congo_pki.PKI} : ce serveur n’a rien à remettre.')
+    if congo_pki.unknown_to_apps():
+        fail('cette machine n’est pas le serveur d’origine : les applications ne reconnaissent pas ses certificats. '
+             'C’est elle qui doit demander :  ./congo certificats', APPS_UNKNOWN)
+    waited = 0
+    try:
+        while not congo_pki.waiting_requests():
+            if not waited:
+                print('Aucune demande pour l’instant. Sur l’autre machine, taper :   ./congo certificats')
+                print('En attente d’une demande (5 minutes au plus ; Ctrl+C pour arrêter)…', flush=True)
+            if waited >= 300:
+                fail('aucune demande reçue en 5 minutes.')
+            time.sleep(POLL)
+            waited += POLL
+    except KeyboardInterrupt:
+        print('')
+        fail('arrêté.')
+    for item in congo_pki.waiting_requests():
+        print('')
+        print(f'La machine {item["from"]}' + (f' (« {item["name"]} »)' if item['name'] else '') + ' demande les certificats de ce serveur.')
+        print(f'Numéro de sa demande :   {spaced(item["number"])}')
+        accept = ask('Ce même numéro est-il affiché sur l’écran de cette machine ? (oui/non) : ').lower() in ('oui', 'o', 'yes', 'y')
+        if not congo_pki.decide(item['proof'], accept):
+            print('Cette demande a expiré ou a été remplacée : la machine doit recommencer.')
+        elif accept:
+            print('Accepté : la machine reçoit les certificats et redémarre ses services.')
+            print('Pour que les téléphones la rejoignent, arrêter ensuite ce serveur-ci :   ./congo stop')
+        else:
+            print('Refusé : rien n’a été remis.')
+
+
 def adopt(address='', code=''):
     """./congo certificats : donne à cette machine les certificats du serveur d'origine, pour que les
     applications des téléphones la reconnaissent. Deux réponses à donner au plus : l'adresse si le
@@ -167,7 +256,8 @@ def adopt(address='', code=''):
         print(f'Fichier de certificats trouvé : {bundle}')
     elif not address:
         print('Recherche du serveur d’origine sur le réseau…')
-        found = congo_lan.others()
+        # L'annonce par diffusion ne passe pas partout (partage de connexion d'un téléphone) : on balaie alors le réseau.
+        found = congo_lan.others() or congo_lan.sweep()
         known = [(host, port) for host, port in found if congo_lan.recognized(host, port)]
         if len(known) == 1:
             address = known[0][0] if known[0][1] == 443 else f'{known[0][0]}:{known[0][1]}'
@@ -186,6 +276,14 @@ def adopt(address='', code=''):
             if not address:
                 fail('rien n’a été changé.')
     source = f'le serveur d’origine {address}' if address else 'la machine qui a créé ce fichier'
+    if address and not code:
+        # Le plus sûr pour la personne : rien à recopier d'un écran à l'autre. L'administrateur du serveur
+        # d'origine accepte la demande chez lui. Le code ne sert plus que si ce chemin n'est pas possible.
+        try:
+            return finish(by_request(address), source)
+        except congo_pki.NotOffered as reason:
+            print(f'Demande sans code impossible : {reason}.')
+            print('Il reste le code.')
     files, refused, unreadable = None, 0, 0
     while files is None:
         typed = code or ask(f'Code affiché par « ./congo code » sur {source} : ')
@@ -233,9 +331,10 @@ def apps():
     print('Sur les téléphones, elles afficheront « réseau CongoNet introuvable », même si les')
     print('sites s’ouvrent dans Chrome : ces applications ne font confiance qu’aux certificats')
     print('du serveur d’origine, et cette machine a créé les siens.')
-    print('Pour reprendre ici les certificats du serveur d’origine (les deux machines sur le même Wi-Fi) :')
-    print('  1. sur le serveur d’origine :  ./congo start   puis   ./congo code')
-    print('  2. sur cette machine :         ./congo certificats   (il demande le code affiché à l’étape 1)')
+    print('Pour reprendre ici les certificats du serveur d’origine (les deux machines sur le même Wi-Fi,')
+    print('le serveur d’origine démarré) :')
+    print('  1. sur cette machine :         ./congo certificats   (il affiche un numéro)')
+    print('  2. sur le serveur d’origine :  ./congo accepter      (répondre « oui » si le numéro est le même)')
     print('')
     raise SystemExit(APPS_UNKNOWN)
 
@@ -260,12 +359,12 @@ def install_command(address, port):
     branch = re.search(r'^BRANCH="([^"]+)"', script, re.M).group(1)
     origin = address if port in ('', '443') else f'{address}:{port}'
     print('')
-    print('CongoNet est déjà installé sur l’autre machine ? Y taper ces deux commandes :')
+    print('CongoNet est déjà installé sur l’autre machine ? Le plus simple, sans code à recopier :')
     print('')
-    print('  ./congo update')
-    print('  ./congo certificats')
+    print('  1. sur l’autre machine :   ./congo update   puis   ./congo certificats')
+    print('  2. sur ce serveur-ci :     ./congo accepter   (répondre « oui » si le numéro est le même sur les deux écrans)')
     print('')
-    print(f'puis, quand il le demande, ce code :  {code}')
+    print(f'Si l’autre machine demande un code, c’est celui-ci :  {code}')
     print(f'  à dicter :  {congo_pki.spell(code)}')
     print('  (lettres et chiffres seulement ; jamais 0, 1, I, L, O ni U ; majuscules ou minuscules, tirets facultatifs)')
     print(f'S’il demande l’adresse de ce serveur :  {origin}')
@@ -298,6 +397,8 @@ def main():
         raise SystemExit(0 if wanted() else 1)
     elif arguments[:1] == ['adopt'] and len(arguments) <= 3:
         adopt(*arguments[1:])
+    elif arguments == ['approve']:
+        approve()
     elif arguments == ['apps']:
         apps()
     elif arguments[:1] == ['command'] and 2 <= len(arguments) <= 3:

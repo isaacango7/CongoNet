@@ -4,8 +4,10 @@ from pathlib import Path
 import ssl
 import subprocess
 import sys
+import json
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -219,7 +221,8 @@ class AppsTrustTests(Base):
         refused = self.run_script(self.origin, 'apps', CONGO_DIST=ROOT / 'dist')
         self.assertEqual(refused.returncode, 3)
         self.assertIn('ne reconnaîtront pas ce serveur', refused.stdout)
-        self.assertIn('./congo code', refused.stdout)
+        self.assertIn('./congo certificats', refused.stdout)
+        self.assertIn('./congo accepter', refused.stdout)
         self.assertEqual(self.run_script(self.base / 'vide', 'apps', CONGO_DIST=ROOT / 'dist').returncode, 0)
 
     def test_code_is_shown_only_by_the_server_the_applications_recognise(self):
@@ -348,6 +351,8 @@ class NetworkTests(Base):
         result = self.typed(self.target, self.address, keyboard='AAAAA-AAAAA-AAAAA-AAAAA\n' + code.replace('-', '').lower() + '\n')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Recommencez', result.stderr)
+        # Sans application pour reconnaître le serveur d'origine, pas de demande à accepter : il reste le code.
+        self.assertIn('Demande sans code impossible', result.stdout)
         # Le refus dit où regarder, et le code compris est affiché pour être comparé à l'écran du serveur d'origine.
         self.assertIn(f'Le serveur d’origine {self.address} refuse ce code.', result.stderr)
         self.assertIn('et non sur cette machine', result.stderr)
@@ -402,6 +407,176 @@ class NetworkTests(Base):
         self.assertNotIn('refuse ce code', unreadable.stderr)
         self.assertEqual({name: (self.target / name).read_bytes() for name in NAMES}, own)
         self.assertEqual([path.name for path in self.target.iterdir() if path.name.startswith('ancien-')], [])
+
+
+def origin_identity(folder):
+    """Une autorité et le certificat de serveur qu'elle signe pour congo.cd, comme sur un serveur d'origine."""
+    now = datetime.now(timezone.utc)
+    ca_key = ec.generate_private_key(ec.SECP256R1())
+    ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'autorité des applications')])
+    ca = (x509.CertificateBuilder().subject_name(ca_name).issuer_name(ca_name).public_key(ca_key.public_key())
+          .serial_number(x509.random_serial_number()).not_valid_before(now - timedelta(minutes=5)).not_valid_after(now + timedelta(days=1))
+          .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True).sign(ca_key, hashes.SHA256()))
+    key = ec.generate_private_key(ec.SECP256R1())
+    leaf = (x509.CertificateBuilder().subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'congo.cd')])).issuer_name(ca_name)
+            .public_key(key.public_key()).serial_number(x509.random_serial_number()).not_valid_before(now - timedelta(minutes=5))
+            .not_valid_after(now + timedelta(days=1))
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName('congo.cd'), x509.DNSName('*.congo.cd')]), critical=False)
+            .sign(ca_key, hashes.SHA256()))
+    chain = folder / 'origine.pem'
+    chain.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+                      + leaf.public_bytes(serialization.Encoding.PEM))
+    return ca.public_bytes(serialization.Encoding.PEM), ca.public_bytes(serialization.Encoding.DER), chain
+
+
+class RequestTests(Base):
+    """Sans code à recopier : la machine demande, l'administrateur du serveur d'origine accepte chez lui."""
+
+    def setUp(self):
+        super().setUp()
+        self.saved = congo_pki.PKI
+        congo_pki.PKI = self.origin
+        pem, der, chain = origin_identity(self.base)
+        (self.origin / 'congonet-ca.crt').write_bytes(pem)
+        # Les applications distribuées embarquent l'autorité du serveur d'origine : c'est à elle qu'on le reconnaît.
+        self.dist = self.base / 'dist'
+        self.dist.mkdir()
+        with zipfile.ZipFile(self.dist / 'CongoChat.apk', 'w') as archive:
+            archive.writestr('res/raw/congonet_ca.crt', der)
+        self.server = web.ThreadingHTTPServer(('127.0.0.1', 0), web.Handler)
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(chain)
+        self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.address = f'127.0.0.1:{self.server.server_port}'
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        congo_pki.PKI = self.saved
+        super().tearDown()
+
+    def ask_for_certificates(self):
+        """Lance ./congo certificats sur la machine à réparer et attend que sa demande arrive au serveur d'origine."""
+        outcome = {}
+        thread = threading.Thread(target=lambda: outcome.update(result=self.run_script(self.target, 'adopt', self.address, CONGO_DIST=self.dist)))
+        thread.start()
+        deadline = time.monotonic() + 60
+        while not congo_pki.waiting_requests() and thread.is_alive() and time.monotonic() < deadline:
+            time.sleep(0.1)
+        return thread, outcome
+
+    def test_request_accepted_on_the_origin_installs_its_certificates(self):
+        fill(self.target)
+        own = {name: (self.target / name).read_bytes() for name in NAMES}
+        thread, outcome = self.ask_for_certificates()
+        waiting = congo_pki.waiting_requests()
+        self.assertEqual(len(waiting), 1, outcome)
+        self.assertEqual(waiting[0]['from'], '127.0.0.1')
+        # Le serveur d'origine ne garde ni le ticket ni rien qui permette de le refaire.
+        self.assertRegex(waiting[0]['proof'], r'^[0-9a-f]{64}$')
+        self.assertEqual((self.origin / 'demandes.json').stat().st_mode & 0o777, 0o600)
+        approval = self.run_script(self.origin, 'approve', keyboard='oui\n', CONGO_DIST=self.dist)
+        self.assertEqual(approval.returncode, 0, approval.stderr)
+        thread.join(60)
+        result = outcome['result']
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # Le même numéro sur les deux écrans : c'est ce que l'administrateur compare avant de répondre oui.
+        number = waiting[0]['number'][:3] + ' ' + waiting[0]['number'][3:]
+        self.assertIn(number, result.stdout)
+        self.assertIn(number, approval.stdout)
+        self.assertIn('./congo accepter', result.stdout)
+        self.assertIn('Demande acceptée', result.stdout)
+        self.assertNotIn('Code affiché', result.stdout)
+        self.assert_same_certificates()
+        self.assertFalse((self.target / 'demandes.json').exists())
+        kept = [path for path in self.target.iterdir() if path.name.startswith('ancien-')]
+        self.assertEqual({path.name: path.read_bytes() for path in kept[0].iterdir()}, own)
+        # Une réponse ne sert qu'une fois : il ne reste rien à redemander.
+        self.assertEqual(json.loads((self.origin / 'demandes.json').read_text()), [])
+
+    def test_request_refused_on_the_origin_changes_nothing(self):
+        fill(self.target)
+        own = {name: (self.target / name).read_bytes() for name in NAMES}
+        thread, outcome = self.ask_for_certificates()
+        refusal = self.run_script(self.origin, 'approve', keyboard='non\n', CONGO_DIST=self.dist)
+        self.assertEqual(refusal.returncode, 0, refusal.stderr)
+        self.assertIn('Refusé', refusal.stdout)
+        thread.join(60)
+        result = outcome['result']
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('emande refusée sur le serveur d’origine', result.stderr)
+        self.assertEqual({name: (self.target / name).read_bytes() for name in NAMES}, own)
+        self.assertEqual([path.name for path in self.target.iterdir() if path.name.startswith('ancien-')], [])
+
+    def test_only_the_server_the_applications_recognise_is_asked(self):
+        # Une machine qui se ferait passer pour le serveur d'origine ne reçoit aucune demande : son certificat
+        # ne vient pas de l'autorité des applications. Il reste le code, comme avant.
+        (self.base / 'autre').mkdir()
+        _, other_der, _ = origin_identity(self.base / 'autre')
+        with zipfile.ZipFile(self.dist / 'CongoChat.apk', 'w') as archive:
+            archive.writestr('res/raw/congonet_ca.crt', other_der)
+        with self.assertRaises(congo_pki.NotOffered):
+            with patch.dict(os.environ, {'CONGO_DIST': str(self.dist)}):
+                congo_pki.request_certificates(self.address, 'essai')
+        self.assertEqual(congo_pki.waiting_requests(), [])
+        result = self.run_script(self.target, 'adopt', self.address, CONGO_DIST=self.dist, keyboard='\n')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('n’est pas le serveur d’origine', result.stdout)
+        self.assertIn('Il reste le code', result.stdout)
+        self.assertFalse(self.target.exists())
+
+    def test_origin_keeps_strict_account_of_requests(self):
+        proof = congo_pki.ticket_proof('A' * congo_pki.TICKET_LENGTH)
+        good = {'proof': proof, 'number': '123456', 'name': 'Poste de <b>Marie</b>\x1b[2J'}
+        for bad in (None, [], {}, {**good, 'proof': 'abc'}, {**good, 'number': '12345'}, {**good, 'number': 123456}, {**good, 'proof': proof.upper()}):
+            self.assertFalse(congo_pki.register_request(bad, '192.0.2.9'))
+        self.assertEqual(congo_pki.waiting_requests(), [])
+        self.assertTrue(congo_pki.register_request(good, '192.0.2.9'))
+        # Le nom s'affichera dans le terminal de l'administrateur : rien qui puisse le piéger.
+        self.assertEqual(congo_pki.waiting_requests()[0]['name'], 'Poste de bMarieb2J')
+        bearer = 'Bearer ' + 'A' * congo_pki.TICKET_LENGTH
+        self.assertEqual(congo_pki.answer_request(bearer), (202, b''))
+        for unknown in (None, '', 'Bearer ', 'Bearer ' + 'B' * congo_pki.TICKET_LENGTH, 'A' * congo_pki.TICKET_LENGTH):
+            self.assertEqual(congo_pki.answer_request(unknown), (404, b''))
+        # Une demande par machine : la dernière remplace la précédente ; cinq demandes au plus.
+        second = congo_pki.ticket_proof('B' * congo_pki.TICKET_LENGTH)
+        self.assertTrue(congo_pki.register_request({'proof': second, 'number': '654321'}, '192.0.2.9'))
+        self.assertEqual([item['number'] for item in congo_pki.waiting_requests()], ['654321'])
+        self.assertEqual(congo_pki.answer_request(bearer), (404, b''))
+        for last in range(10, 17):
+            congo_pki.register_request({'proof': congo_pki.ticket_proof('C' * 38 + str(last)), 'number': '000000'}, f'192.0.2.{last}')
+        self.assertEqual(len(congo_pki.waiting_requests()), congo_pki.MAX_REQUESTS)
+        # Refusée : rien n'est remis, et la réponse ne sert qu'une fois.
+        kept = 'Bearer ' + 'C' * 38 + '16'
+        self.assertTrue(congo_pki.decide(congo_pki.ticket_proof('C' * 38 + '16'), False))
+        self.assertFalse(congo_pki.decide(congo_pki.ticket_proof('C' * 38 + '16'), True))
+        self.assertEqual(congo_pki.answer_request(kept), (403, b''))
+        self.assertEqual(congo_pki.answer_request(kept), (404, b''))
+        # Acceptée : les certificats, scellés par le ticket que seule la machine connaît.
+        self.assertTrue(congo_pki.decide(congo_pki.ticket_proof('C' * 38 + '15'), True))
+        status, sealed = congo_pki.answer_request('Bearer ' + 'C' * 38 + '15')
+        self.assertEqual(status, 200)
+        self.assertEqual(set(congo_pki.unseal(sealed, 'C' * 38 + '15')), set(NAMES))
+        with self.assertRaises(congo_pki.WrongCode):
+            congo_pki.unseal(sealed, 'C' * 38 + '14')
+        # Un fichier abîmé ne bloque ni le serveur ni l'administrateur.
+        for damaged in ('{"proof": 1}', '[1, {"proof": "x"}, null]', 'pas du JSON'):
+            (self.origin / 'demandes.json').write_text(damaged)
+            self.assertEqual(congo_pki.waiting_requests(), [])
+            self.assertEqual(congo_pki.answer_request('Bearer ' + 'C' * 38 + '14'), (404, b''))
+        self.assertTrue(congo_pki.register_request({'proof': congo_pki.ticket_proof('C' * 38 + '14'), 'number': '111111'}, '192.0.2.14'))
+        # Une demande sans réponse s'efface d'elle-même au bout de dix minutes.
+        with patch.object(congo_pki.time, 'time', return_value=time.time() + congo_pki.REQUEST_LIFE + 1):
+            self.assertEqual(congo_pki.waiting_requests(), [])
+            self.assertEqual(congo_pki.answer_request('Bearer ' + 'C' * 38 + '14'), (404, b''))
+
+    def test_a_server_without_certificates_takes_no_request(self):
+        (self.origin / 'congonet-ca.key').unlink()
+        self.assertFalse(congo_pki.register_request({'proof': congo_pki.ticket_proof('A' * 40), 'number': '123456'}, '192.0.2.9'))
+        refused = self.run_script(self.origin, 'approve', CONGO_DIST=self.dist)
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn('rien à remettre', refused.stderr)
 
 
 if __name__ == '__main__':

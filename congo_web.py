@@ -1818,7 +1818,7 @@ class Handler(
         return False
 
     def do_POST(self):
-        if not self.platform_request():
+        if not (self.pki_request() or self.platform_request()):
             self.send_error(404)
 
     do_PUT = do_POST
@@ -1832,6 +1832,32 @@ class Handler(
         if self.path.split('?', 1)[0] != DISCOVERY_PATH:
             return False
         self.send_json({"network": "CongoNet", "https": PORT})
+        return True
+
+    def pki_request(self):
+        """Une machine demande les certificats (POST), puis vient aux nouvelles (GET). L'administrateur
+        répond sur ce serveur avec ./congo accepter : rien n'est remis sans son accord."""
+        if self.path.split('?', 1)[0] != '/.well-known/congonet-pki/demande':
+            return False
+        import congo_pki
+        status, content, result = 404, b'', None
+        if self.command == 'POST':
+            try:
+                size = int(self.headers.get('Content-Length', '0'))
+                body = json.loads(self.rfile.read(size)) if 0 < size <= 2048 else None
+            except (ValueError, UnicodeError):
+                body = None
+            if body is None:
+                self.close_connection = True  # rien n'a été lu de ce qui suit : la connexion ne resservira pas
+            if congo_pki.register_request(body, self.client_address[0]):
+                status, result = 201, 'demandés'
+        elif self.command == 'GET':
+            status, content = congo_pki.answer_request(self.headers.get('Authorization'))
+            result = {200: 'remis', 403: 'refusés'}.get(status)
+        if result:
+            print(json.dumps({"service": "web", "event": "certificats", "result": result, "from": self.client_address[0],
+                              "timestamp": datetime.now(timezone.utc).isoformat()}), flush=True)
+        self.send_bytes(content, 'application/octet-stream', status)
         return True
 
     def pki_transfer(self):
@@ -1850,7 +1876,7 @@ class Handler(
         return True
 
     def do_GET(self):
-        if self.network_card() or self.pki_transfer() or self.platform_request():
+        if self.network_card() or self.pki_request() or self.pki_transfer() or self.platform_request():
             return
 
         host = (

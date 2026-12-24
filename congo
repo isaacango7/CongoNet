@@ -270,6 +270,12 @@ case "${1:-}" in
     if [ "$status" = 0 ]; then "$0" restart
     elif [ "$status" != 4 ]; then exit "$status"; fi
     ;;
+  accepter)
+    # Serveur d'origine : répondre aux machines qui demandent ses certificats (./congo certificats chez elles).
+    require_install
+    pid_of web >/dev/null || { echo "Ce serveur est arrêté : le démarrer d'abord avec ./congo start, sinon aucune demande ne peut arriver." >&2; exit 1; }
+    "$PY" -B scripts/pki_bundle.py approve
+    ;;
   ia)
     # Congo GPT : installer le moteur et le modèle, voir leur état, les retirer.
     require_install
@@ -313,8 +319,9 @@ CongoNet
   ./congo trust     macOS : naviguer sur congo.cd depuis ce serveur
   ./congo update    récupérer la dernière version depuis GitHub
   ./congo code      code et commandes pour qu'une autre machine reprenne les certificats de ce serveur
-  ./congo certificats   sur une machine que les applications ne reconnaissent pas : reprendre les
-                    certificats du serveur d'origine (demande le code affiché par ./congo code)
+  ./congo certificats   sur une machine que les applications ne reconnaissent pas : demander les
+                    certificats du serveur d'origine (il affiche un numéro)
+  ./congo accepter  sur le serveur d'origine : accepter cette demande (« oui » si le numéro est le même)
   ./congo ia        Congo GPT : installer (moteur et modèle, environ 420 Mo) | etat | supprimer
                     | cle creer NOM | cle liste | cle retirer IDENTIFIANT (clés de l'API des développeurs)
   ./congo chat      comptes CongoChat : liste | inviter NUMÉRO (compte gratuit, sans SMS) | invitations

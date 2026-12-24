@@ -44,27 +44,36 @@ déclarent le réseau « introuvable »**, parce qu'elles ne reconnaissent pas c
 serveur. Le serveur le signale lui-même (`./congo start`, `./congo status`,
 `./congo info`, et sur la page d'installation des téléphones).
 
-**Machine déjà installée sans le code.** Les deux machines sur le même Wi-Fi :
+**Machine déjà installée sans le code.** Les deux machines sur le même Wi-Fi, le
+serveur d'origine démarré, et rien à recopier d'un écran à l'autre :
 
 ```sh
-./congo start && ./congo code     # sur le serveur d'origine : affiche le code
-./congo update                    # sur la machine à réparer
-./congo certificats               # … puis ceci : il trouve le serveur d'origine et demande le code
+./congo update        # sur la machine à réparer
+./congo certificats   # sur la machine à réparer : elle trouve le serveur d'origine et affiche un numéro
+./congo accepter      # sur le serveur d'origine : répondre « oui » si le numéro est le même
 ```
 
 `./congo certificats` remplace les certificats de la machine par ceux du serveur
 d'origine, range les anciens dans `~/CongoNetPKI/ancien-DATE` et redémarre les
 services. Si le serveur d'origine n'est pas trouvé tout seul, il demande son
-adresse (affichée par `./congo code`). Les applications déjà installées sur les
+adresse (affichée par `./congo info`). Les applications déjà installées sur les
 téléphones fonctionnent ensuite sans être réinstallées.
 
-Le code se tape en majuscules ou en minuscules, avec ou sans tirets ; il ne contient
+Rien n'est remis sans le « oui » de l'administrateur du serveur d'origine. La
+machine ne s'adresse qu'au serveur que les applications reconnaissent (elle vérifie
+son certificat avec l'autorité embarquée dans les applications de `dist/`), la
+demande s'efface au bout de dix minutes et sa réponse ne sert qu'une fois. Le
+serveur d'origine note chaque demande dans `data/logs/web.log`.
+
+**Avec le code.** Si la demande n'est pas possible (serveur d'origine pas encore
+mis à jour), `./congo certificats` demande le code affiché par `./congo code` sur
+le serveur d'origine. Le code se tape en majuscules ou en minuscules, avec ou sans tirets ; il ne contient
 jamais 0, 1, I, L, O ni U. La commande affiche le code qu'elle a compris et dit ce
 qui cloche s'il est mal tapé (caractère manquant, chiffre tapé sans la touche
 Majuscule). `./congo code` ne s'utilise que sur le serveur d'origine : sur une
 machine que les applications ne reconnaissent pas, il refuse d'afficher un code.
 
-**Sans code à taper.** Copier le dossier `~/CongoNetPKI` du serveur d'origine sur
+**Sans réseau commun.** Copier le dossier `~/CongoNetPKI` du serveur d'origine sur
 une clé USB, puis sur la machine à réparer :
 
 ```sh
@@ -92,7 +101,8 @@ cd ~/CongoNet
 ./congo chat       # comptes CongoChat : liste, invitation gratuite, code oublié, numéro à libérer
 ./congo ia         # Congo GPT : installer (moteur et modèle), etat, supprimer, cle (clés de l'API)
 ./congo code       # code et commandes pour qu'une autre machine reprenne les certificats de ce serveur
-./congo certificats  # machine que les applications ne reconnaissent pas : reprendre ces certificats
+./congo certificats  # machine que les applications ne reconnaissent pas : demander ces certificats
+./congo accepter   # serveur d'origine : accepter cette demande (« oui » si le numéro est le même)
 ./congo update     # récupérer la dernière version
 ```
 

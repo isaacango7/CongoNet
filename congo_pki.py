@@ -10,7 +10,9 @@ Chiffrement AES-256-GCM, clé dérivée du code par scrypt. Ni le code ni le
 fichier scellé ne vont dans le dépôt.
 """
 import base64
+from contextlib import contextmanager
 from datetime import datetime, timezone
+import fcntl
 import hashlib
 import hmac
 import http.client
@@ -19,7 +21,9 @@ import os
 from pathlib import Path
 import re
 import secrets
+import socket
 import ssl
+import time
 import zipfile
 import zlib
 
@@ -49,6 +53,14 @@ class WrongCode(Exception):
 
 class Unavailable(Exception):
     """Les certificats ne peuvent pas être obtenus ; le message dit pourquoi."""
+
+
+class NotOffered(Exception):
+    """La demande à accepter n'est pas possible avec ce serveur ; il reste le code."""
+
+
+class Refused(Exception):
+    """L'administrateur du serveur d'origine a refusé la demande."""
 
 
 def paths():
@@ -218,6 +230,175 @@ def folder_files(folder):
     if missing:
         raise Unavailable(f'le dossier {folder} n’est pas un dossier CongoNetPKI complet : il y manque ' + ', '.join(missing) + '.')
     return {name: (folder / name).read_bytes() for name in paths()}
+
+
+# ------------------------------------------------------------------ demande à accepter, sans code
+# La machine à réparer dépose une demande ; l'administrateur du serveur d'origine l'accepte avec
+# ./congo accepter, après avoir comparé un numéro à six chiffres sur les deux écrans. Rien à taper
+# d'une machine à l'autre. La machine vérifie le certificat du serveur d'origine avec l'autorité
+# embarquée dans les applications de dist/ : personne ne peut se glisser entre les deux.
+REQUEST_PATH = TRANSFER_PATH + '/demande'
+REQUEST_LIFE = 600   # secondes laissées à l'administrateur pour répondre
+MAX_REQUESTS = 5
+TICKET_LENGTH = 40
+
+
+def requests_file():
+    return PKI / 'demandes.json'
+
+
+@contextmanager
+def _requests():
+    """Les demandes en cours, sous verrou : le serveur web et ./congo accepter y écrivent tous les deux."""
+    fd = os.open(requests_file(), os.O_RDWR | os.O_CREAT, 0o600)
+    with os.fdopen(fd, 'r+') as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        try:
+            items = json.loads(stream.read() or '[]')
+        except ValueError:
+            items = []
+        if not isinstance(items, list):
+            items = []
+        now = time.time()
+        # Un fichier abîmé ne doit bloquer ni le serveur ni l'administrateur : ce qui n'est pas une demande entière est écarté.
+        items = [item for item in items if isinstance(item, dict)
+                 and all(isinstance(item.get(key), str) for key in ('proof', 'number', 'name', 'from', 'state'))
+                 and isinstance(item.get('at'), (int, float)) and 0 <= now - item['at'] < REQUEST_LIFE]
+        yield items
+        stream.seek(0)
+        stream.truncate()
+        json.dump(items, stream)
+
+
+def ticket_proof(ticket):
+    """Ce que le serveur d'origine garde d'un ticket : de quoi le reconnaître, pas de quoi le refaire."""
+    return hashlib.sha256(b'congonet-pki-demande-1:' + normalize(ticket).encode()).hexdigest()
+
+
+def register_request(body, sender):
+    """Serveur d'origine : note la demande d'une machine. Faux si elle est mal formée ou s'il n'y a rien à remettre."""
+    if not isinstance(body, dict) or not local_files():
+        return False
+    proof, number = body.get('proof'), body.get('number')
+    if not (isinstance(proof, str) and re.fullmatch(r'[0-9a-f]{64}', proof) and isinstance(number, str) and re.fullmatch(r'[0-9]{6}', number)):
+        return False
+    # Le nom sera affiché dans le terminal de l'administrateur : lettres, chiffres et ponctuation simple seulement.
+    name = re.sub(r'[^\w \-.\'’()]', '', ' '.join(str(body.get('name') or '').split()))[:60]
+    with _requests() as items:
+        items[:] = [item for item in items if item['from'] != sender]  # une demande par machine : la dernière
+        items.append({'proof': proof, 'number': number, 'name': name, 'from': sender, 'at': time.time(), 'state': 'attente'})
+        del items[:-MAX_REQUESTS]
+    return True
+
+
+def waiting_requests():
+    if not requests_file().exists():
+        return []
+    with _requests() as items:
+        return [dict(item) for item in items if item['state'] == 'attente']
+
+
+def decide(proof, accept):
+    """Serveur d'origine : réponse de l'administrateur à une demande."""
+    with _requests() as items:
+        for item in items:
+            if item['proof'] == proof and item['state'] == 'attente':
+                item['state'] = 'acceptée' if accept else 'refusée'
+                return True
+    return False
+
+
+def answer_request(authorization):
+    """Serveur d'origine, quand la machine vient aux nouvelles. Rend (code HTTP, contenu) :
+    202 en attente, 200 et les certificats scellés par le ticket, 403 refusée, 404 inconnue ou expirée."""
+    ticket = normalize(authorization[7:]) if isinstance(authorization, str) and authorization.startswith('Bearer ') else ''
+    if len(ticket) != TICKET_LENGTH or not requests_file().exists():
+        return 404, b''
+    proof = ticket_proof(ticket)
+    with _requests() as items:
+        found = next((item for item in items if hmac.compare_digest(item['proof'], proof)), None)
+        if found is None:
+            return 404, b''
+        if found['state'] == 'attente':
+            return 202, b''
+        items.remove(found)  # une réponse ne sert qu'une fois
+        if found['state'] != 'acceptée':
+            return 403, b''
+    files = local_files()
+    return (200, seal(files, ticket)) if files else (404, b'')
+
+
+def app_authorities(folder=None):
+    """Les autorités embarquées dans les applications distribuées (DER) : celles du serveur d'origine."""
+    return [found for found in dict.fromkeys(app_authority(apps_folder(folder) / name) for name in APPS) if found]
+
+
+def _origin(address, authority, timeout=15):
+    """Connexion au serveur d'origine, dont le certificat doit venir de l'autorité des applications."""
+    host, _, port = address.strip().partition(':')
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_verify_locations(cadata=authority)
+    raw = socket.create_connection((host, int(port or 443)), timeout=timeout)
+    try:
+        secured = context.wrap_socket(raw, server_hostname='congo.cd')
+    except BaseException:
+        raw.close()
+        raise
+    connection = http.client.HTTPConnection(host, int(port or 443), timeout=timeout)
+    connection.sock = secured
+    return connection
+
+
+def request_certificates(address, name=''):
+    """Machine à réparer : dépose une demande auprès du serveur d'origine. Rend (ticket, numéro, autorité).
+    NotOffered quand ce chemin n'est pas possible : il reste le code."""
+    authorities = app_authorities()
+    if not authorities:
+        raise NotOffered('aucune application dans dist/ pour reconnaître le serveur d’origine')
+    ticket = ''.join(secrets.choice(ALPHABET) for _ in range(TICKET_LENGTH))
+    number = '%06d' % secrets.randbelow(10 ** 6)
+    body = json.dumps({'proof': ticket_proof(ticket), 'number': number, 'name': name}).encode()
+    reason = NotOffered('aucune autorité utilisable')
+    for authority in authorities:
+        try:
+            connection = _origin(address, authority)
+        except ssl.SSLError:
+            reason = NotOffered(f'{address} n’est pas le serveur d’origine : son certificat n’est pas celui que les applications reconnaissent')
+            continue
+        except (OSError, ValueError) as error:
+            raise Unavailable(f'serveur d’origine injoignable à {address} ({error}). Le démarrer (./congo start) '
+                              'et relier les deux machines au même réseau.') from None
+        try:
+            connection.request('POST', REQUEST_PATH, body=body, headers={'Content-Type': 'application/json', 'Host': 'congo.cd'})
+            response = connection.getresponse()
+            response.read()
+        except (OSError, http.client.HTTPException) as error:
+            raise Unavailable(f'le serveur d’origine {address} n’a pas répondu ({error}).') from None
+        finally:
+            connection.close()
+        if response.status == 201:
+            return ticket, number, authority
+        raise NotOffered(f'le serveur d’origine {address} est plus ancien : y taper ./congo update puis ./congo restart')
+    raise reason
+
+
+def collect_certificates(address, ticket, authority):
+    """Machine à réparer : vient aux nouvelles. None tant que l'administrateur n'a pas répondu, les
+    certificats s'il a accepté ; Refused s'il a refusé, Unavailable si la demande n'existe plus."""
+    connection = _origin(address, authority)
+    try:
+        connection.request('GET', REQUEST_PATH, headers={'Authorization': 'Bearer ' + ticket, 'Host': 'congo.cd'})
+        response = connection.getresponse()
+        body = response.read(1 << 20)
+    finally:
+        connection.close()
+    if response.status == 202:
+        return None
+    if response.status == 200:
+        return unseal(body, ticket)
+    if response.status == 403:
+        raise Refused()
+    raise Unavailable('la demande a expiré ou le serveur d’origine ne la connaît plus : recommencer.')
 
 
 def find_bundle():

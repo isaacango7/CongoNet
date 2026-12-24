@@ -102,6 +102,30 @@ def others(wait=0.6, rounds=2, targets=None, port=None):
     return sorted(found.items(), key=lambda item: tuple(int(part) if part.isdigit() else 0 for part in item[0].split('.')))
 
 
+def sweep(port=443, timeout=0.6, own=None):
+    """Les machines du même réseau local qui écoutent sur le port des sites. Sert quand l'annonce par
+    diffusion ne passe pas d'un appareil à l'autre (partage de connexion d'un téléphone, par exemple)."""
+    import ipaddress
+    from concurrent.futures import ThreadPoolExecutor
+    own = own or address()
+    parts = own.split('.')
+    if len(parts) != 4 or not ipaddress.ip_address(own).is_private:
+        return []
+
+    def probe(last):
+        candidate = '.'.join(parts[:3] + [str(last)])
+        if candidate == own:
+            return None
+        try:
+            with socket.create_connection((candidate, port), timeout=timeout):
+                return candidate, port
+        except OSError:
+            return None
+
+    with ThreadPoolExecutor(64) as pool:
+        return sorted(found for found in pool.map(probe, range(1, 255)) if found)
+
+
 def apps_authority():
     """L'autorité à laquelle les applications Android font confiance : celle qu'elles embarquent (dist/),
     à défaut celle de cette machine. Certificat au format DER, ou None."""
