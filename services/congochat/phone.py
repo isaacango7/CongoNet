@@ -11,6 +11,7 @@ Un compte CongoChat = un numéro de téléphone + un code secret à 6 chiffres.
 import os
 import re
 import secrets
+import socket
 from services.platform import store as s
 
 SESSION = 365 * 86400
@@ -78,6 +79,9 @@ def normalize(raw, country=''):
     else:
         number = code + digits
     own = calling_code(number)
+    # « +243 0812 345 678 » : le zéro des appels nationaux, recopié après l'indicatif, ne fait pas partie du numéro.
+    if own and own not in KEEP_ZERO and number[len(own):].startswith('0'):
+        number = own + number[len(own) + 1:]
     if not own or not 7 <= len(number) - len(own) <= 12 or len(number) > 15:
         raise s.Problem('Numéro de téléphone invalide. Exemple : +243 812 345 678.')
     return number
@@ -148,6 +152,16 @@ def invite_code(value):
     return digits
 
 
+def server_address():
+    """Adresse de ce serveur sur le réseau local : elle dit à l'administrateur sur quelle machine agir."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(('192.0.2.1', 9))  # aucun paquet n'est envoyé : seule la route est consultée
+            return probe.getsockname()[0]
+    except OSError:
+        return ''
+
+
 def check_invite(number, value):
     """Le code d'invitation remis par l'administrateur pour ce numéro. Cinq erreurs l'annulent."""
     code = invite_code(value)
@@ -156,10 +170,20 @@ def check_invite(number, value):
     usable = bool(row) and row['expires_at'] > s.now() and row['attempts'] < INVITE_TRIES
     if s.verify_password(row['code_hash'] if usable else s.DUMMY_HASH, code) and usable:
         return
-    if usable:
-        with s.db(True) as c:
-            c.execute('UPDATE congochat_invites SET attempts=attempts+1 WHERE phone=?', (number,))
-    raise s.Problem('Code d’invitation incorrect ou expiré pour ce numéro. Demandez-en un nouveau à l’administrateur de votre réseau.', 403)
+    here = server_address()
+    command = './congo chat inviter ' + pretty(number).replace(' ', '')
+    if not row:
+        # Cas le plus fréquent : l'invitation a été créée sur une autre machine, ou pour un numéro écrit autrement.
+        raise s.Problem(f'Aucune invitation pour {pretty(number)} sur ce serveur{" (" + here + ")" if here else ""}. '
+                        f'L’administrateur doit taper « {command} » sur cette machine-là, puis vous remettre le code.', 403)
+    if not usable:
+        raise s.Problem(f'L’invitation de {pretty(number)} n’est plus valable (expirée, ou cinq erreurs). '
+                        f'L’administrateur en crée une nouvelle avec « {command} ».', 403)
+    with s.db(True) as c:
+        c.execute('UPDATE congochat_invites SET attempts=attempts+1 WHERE phone=?', (number,))
+    left = INVITE_TRIES - row['attempts'] - 1
+    raise s.Problem('Code d’invitation incorrect pour ' + pretty(number) + '. '
+                    + (f'Encore {left} essai{"s" if left > 1 else ""}.' if left else 'L’invitation est annulée : demandez-en une nouvelle à l’administrateur.'), 403)
 
 
 def register(data, kind='android', agent=''):

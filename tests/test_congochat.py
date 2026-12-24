@@ -155,8 +155,11 @@ class CongoChatTests(unittest.TestCase):
             with s.db(True) as c:
                 c.execute('DELETE FROM login_limits')
         forget_limits()
-        # Sans invitation de l'administrateur, un code inventé ne crée rien.
-        self.assertEqual(join(invite='12345678')[0], 403)
+        # Sans invitation de l'administrateur, un code inventé ne crée rien ; le message dit quoi faire, et où.
+        status, refused = join(invite='12345678')
+        self.assertEqual(status, 403)
+        self.assertIn('Aucune invitation pour +243 899 000 222 sur ce serveur', refused['error'])
+        self.assertIn('./congo chat inviter +243899000222', refused['error'])
         number, code = phone.admin_invite('0899 000 222')
         self.assertEqual((number, len(code), code.isdigit()), ('243899000222', 8, True))
         self.assertEqual([(i['phone'], i['attempts']) for i in phone.admin_invites()], [('243899000222', 0)])
@@ -164,8 +167,13 @@ class CongoChatTests(unittest.TestCase):
             self.assertNotIn(code, c.execute('SELECT code_hash FROM congochat_invites').fetchone()[0])  # seule l'empreinte est gardée
         # Le code ne vaut que pour ce numéro, et doit être exact.
         self.assertEqual(join(phone='+243899000333', invite=code)[0], 403)
-        self.assertEqual(join(invite='%08d' % ((int(code) + 1) % 10 ** 8))[0], 403)
+        status, wrong = join(invite='%08d' % ((int(code) + 1) % 10 ** 8))
+        self.assertEqual((status, 'incorrect' in wrong['error'], 'Encore 4 essais' in wrong['error']), (403, True, True))
         self.assertEqual(join(invite='1234')[0], 400)
+        # Le zéro national recopié après l'indicatif désigne le même numéro.
+        self.assertEqual(phone.normalize('+243 0899 000 222'), '243899000222')
+        self.assertEqual(phone.normalize('2430899000222'), '243899000222')
+        self.assertEqual(phone.normalize('+39 06 1234 5678'), '390612345678')  # Italie : le zéro fait partie du numéro
         self.assertEqual(self.request('/api/auth/check', {'phone': '+243899000222'})[1]['registered'], False)
         # Depuis un navigateur (iPhone, ordinateur), sans application ni SMS ; espaces tolérés dans le code.
         status, made = join(invite=code[:4] + ' ' + code[4:])
@@ -191,7 +199,8 @@ class CongoChatTests(unittest.TestCase):
         _, code = phone.admin_invite('+243899000444')
         for _ in range(phone.INVITE_TRIES):
             self.assertEqual(join(phone='+243899000444', invite='%08d' % ((int(code) + 7) % 10 ** 8))[0], 403)
-        self.assertEqual(join(phone='+243899000444', invite=code)[0], 403)
+        status, dead = join(phone='+243899000444', invite=code)
+        self.assertEqual((status, 'plus valable' in dead['error']), (403, True))
         # Un nouveau code remplace l'ancien ; un code expiré ou annulé ne vaut plus rien.
         _, fresh = phone.admin_invite('+243899000444')
         with s.db(True) as c:

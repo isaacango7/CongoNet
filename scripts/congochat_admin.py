@@ -51,6 +51,9 @@ def main(argv):
             print(f'Valable jusqu\'au {day(time.time() + phone.INVITE_SECONDS)}, une seule fois, pour ce numéro uniquement.')
             print('La personne le saisit à la création de son compte (« J\'ai un code d\'invitation »), dans l\'application ou sur https://congochat.congo.cd.')
             print('Remettez-le en main propre : ce code atteste que ce numéro est bien le sien.')
+            here = phone.server_address()
+            print(f'Il vaut seulement sur ce serveur{" (" + here + ")" if here else ""} : le téléphone doit être relié à cette machine,')
+            print('pas à un autre serveur CongoNet du même réseau.')
         elif command == 'invitations' and len(argv) == 2:
             invites = phone.admin_invites()
             for invite in invites:
